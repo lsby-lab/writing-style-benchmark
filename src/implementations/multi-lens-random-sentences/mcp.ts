@@ -1,0 +1,15 @@
+import { MCP运行入口 } from '../base.js'
+import { 多透镜随机抽句实现 } from './index.js'
+
+/** 多透镜随机抽句MCP入口包含该方案的服务配置，并支持启动参考服务。 */
+export class 多透镜随机抽句MCP入口 extends MCP运行入口 {
+  public constructor() {
+    super(
+      new 多透镜随机抽句实现({
+        抽取数量: 30,
+        随机种子: 42,
+        分析模型: { 地址: 'http://127.0.0.1:11434/v1', 密钥: 'ollama', 模型: 'gpt-oss-20b', 是否支持函数调用: true },
+      }),
+    )
+  }
+}
