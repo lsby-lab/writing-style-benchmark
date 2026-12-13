@@ -4,12 +4,12 @@ import 题目_命令行说明 from '../../questions/article/W09.js'
 import 题目_接口接入 from '../../questions/article/W10.js'
 import 题目_故障排查 from '../../questions/article/W11.js'
 import { 基准运行入口 } from '../base.js'
-import { 多透镜随机抽句实现 } from './index.js'
+import { 随机抽句AI透镜实现 } from './index.js'
 
-/** 多透镜随机抽句运行入口包含该方案的基准配置，并支持执行完整基准。 */
-export class 多透镜随机抽句运行入口 extends 基准运行入口 {
+/** 随机抽句AI透镜运行入口包含该方案的基准配置，并支持执行完整基准。 */
+export class 随机抽句AI透镜运行入口 extends 基准运行入口 {
   public constructor() {
-    let 实现 = new 多透镜随机抽句实现({
+    let 实现 = new 随机抽句AI透镜实现({
       抽取数量: 30,
       随机种子: 42,
       分析模型: { 地址: 'http://127.0.0.1:11434/v1', 密钥: 'ollama', 模型: 'gpt-oss-20b', 是否支持函数调用: true },

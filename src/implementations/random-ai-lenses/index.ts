@@ -6,9 +6,14 @@ import { z } from 'zod'
 import { 参考实现, type 参考输入 } from '../base.js'
 import { 随机抽句实现, type 随机抽句配置 } from '../random-sentences/index.js'
 
-export type 多透镜模型配置 = { 地址: string; 密钥: string; 模型: string; 是否支持函数调用?: boolean | undefined }
+export type 随机抽句AI透镜模型配置 = {
+  地址: string
+  密钥: string
+  模型: string
+  是否支持函数调用?: boolean | undefined
+}
 
-export type 多透镜随机抽句配置 = 随机抽句配置 & { 分析模型?: 多透镜模型配置 | undefined }
+export type 随机抽句AI透镜配置 = 随机抽句配置 & { 分析模型?: 随机抽句AI透镜模型配置 | undefined }
 
 let 模型配置格式 = z.object({
   地址: z.string().trim().min(1),
@@ -17,7 +22,7 @@ let 模型配置格式 = z.object({
   是否支持函数调用: z.boolean().optional(),
 })
 
-let 默认分析模型: 多透镜模型配置 = {
+let 默认分析模型: 随机抽句AI透镜模型配置 = {
   地址: 'http://127.0.0.1:11434/v1',
   密钥: 'ollama',
   模型: 'gpt-oss-20b',
@@ -82,16 +87,16 @@ function 格式化心理学(快照: 心理学文风样本快照): string {
  * 并联合语言形式透镜、语义学透镜与心理学文风透镜，
  * 将纯本地形式/语义统计与本地大模型提取的心理姿态合并为综合风格画像返回。
  */
-export class 多透镜随机抽句实现 extends 参考实现 {
-  public readonly 名称 = 'multi-lens-random-sentences'
-  public readonly 说明 = '随机抽取若干原句，并联合语言形式、语义学与心理学三大透镜进行多视角分析。'
-  public readonly 配置: 多透镜随机抽句配置
+export class 随机抽句AI透镜实现 extends 参考实现 {
+  public readonly 名称 = 'random-ai-lenses'
+  public readonly 说明 = '随机抽取若干原句，并联合语言形式、语义学与心理学三大透镜进行多视角分析（含AI）。'
+  public readonly 配置: 随机抽句AI透镜配置
   private readonly 随机实现: 随机抽句实现
   private readonly 语言形式: 语言形式透镜
   private readonly 语义学: 语义学透镜
   private readonly 心理学: 心理学文风透镜
 
-  public constructor(配置: 多透镜随机抽句配置) {
+  public constructor(配置: 随机抽句AI透镜配置) {
     super()
     let { 分析模型, ...抽句配置 } = 配置
     this.随机实现 = new 随机抽句实现(抽句配置)

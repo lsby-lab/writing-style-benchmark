@@ -2,7 +2,7 @@ import { 语言形式透镜, type 形式频率表, type 语言形式篇章快照
 import { 参考实现, type 参考输入 } from '../base.js'
 import { 随机抽句实现, type 随机抽句配置 } from '../random-sentences/index.js'
 
-export type 透镜随机抽句配置 = 随机抽句配置
+export type 随机抽句形式透镜配置 = 随机抽句配置
 
 function 格式化频率项(表: 形式频率表, 上限: number): string {
   let 选中 = 表.项目.slice(0, 上限)
@@ -43,14 +43,14 @@ function 格式化透镜分析(快照: 语言形式篇章快照): string {
  * 把原句与透镜提炼的句长节奏、虚词倾向、标点偏好及搭配模式一并作为参考返回，
  * 用于对比“仅给原句”与“原句 + 透镜分析”的仿写效果差异。
  */
-export class 透镜随机抽句实现 extends 参考实现 {
-  public readonly 名称 = 'lens-random-sentences'
+export class 随机抽句形式透镜实现 extends 参考实现 {
+  public readonly 名称 = 'random-form-lens'
   public readonly 说明 = '随机抽取若干原句，并附带语言形式透镜的形式统计分析作为风格参考。'
-  public readonly 配置: 透镜随机抽句配置
+  public readonly 配置: 随机抽句形式透镜配置
   private readonly 随机实现: 随机抽句实现
   private readonly 透镜: 语言形式透镜
 
-  public constructor(配置: 透镜随机抽句配置) {
+  public constructor(配置: 随机抽句形式透镜配置) {
     super()
     this.随机实现 = new 随机抽句实现(配置)
     this.配置 = this.随机实现.配置

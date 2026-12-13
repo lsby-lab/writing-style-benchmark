@@ -4,12 +4,12 @@ import 题目_命令行说明 from '../../questions/article/W09.js'
 import 题目_接口接入 from '../../questions/article/W10.js'
 import 题目_故障排查 from '../../questions/article/W11.js'
 import { 基准运行入口 } from '../base.js'
-import { 透镜随机抽句实现 } from './index.js'
+import { 随机抽句形式透镜实现 } from './index.js'
 
-/** 透镜随机抽句运行入口包含该方案的基准配置，并支持执行完整基准。 */
-export class 透镜随机抽句运行入口 extends 基准运行入口 {
+/** 随机抽句形式透镜运行入口包含该方案的基准配置，并支持执行完整基准。 */
+export class 随机抽句形式透镜运行入口 extends 基准运行入口 {
   public constructor() {
-    let 实现 = new 透镜随机抽句实现({ 抽取数量: 30, 随机种子: 42 })
+    let 实现 = new 随机抽句形式透镜实现({ 抽取数量: 30, 随机种子: 42 })
 
     super({
       作者: [作者.朱光潜, 作者.张爱玲],
