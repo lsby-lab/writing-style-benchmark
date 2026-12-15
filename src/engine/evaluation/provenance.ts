@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { z } from 'zod'
-import type { 参考实现 } from '../../implementations/base.js'
+import type { 参测实现 } from '../../implementations/base.js'
 import type { 数据集 } from '../data/dataset.js'
 
 let 执行文件 = promisify(execFile)
@@ -63,7 +63,7 @@ async function 读取代码版本(): Promise<复现信息['code']> {
   return { commit: 提交, dirty: 已修改, sha256: 计算指纹(文件指纹们) }
 }
 
-export async function 收集复现信息(数据: 数据集, 实现: 参考实现): Promise<复现信息> {
+export async function 收集复现信息(数据: 数据集, 实现: 参测实现): Promise<复现信息> {
   let [代码, 评分源码] = await Promise.all([读取代码版本(), readFile(new URL('./scoring.ts', import.meta.url))])
   return {
     code: 代码,
