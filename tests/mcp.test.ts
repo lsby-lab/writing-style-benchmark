@@ -27,10 +27,12 @@ function 读取文本(结果: CallToolResult): string {
 
 await test('真实 stdio 提供参考和保存工具，按作者原名或标识返回全文参考，拒绝无效请求', async () => {
   let 入口地址们 = [
-    'full-context/run.ts',
-    'full-context/mcp.ts',
-    'vector-retrieval/run.ts',
-    'vector-retrieval/mcp.ts',
+    'prompt-based/full-context/run.ts',
+    'prompt-based/full-context/mcp.ts',
+    'prompt-based/vector-retrieval/run.ts',
+    'prompt-based/vector-retrieval/mcp.ts',
+    'generative/ir-pipeline/run.ts',
+    'generative/ir-pipeline/mcp.ts',
   ].map((文件) => new URL(`../src/implementations/${文件}`, import.meta.url).href)
   let 导入输出 = execFileSync(
     process.execPath,
@@ -52,7 +54,7 @@ await test('真实 stdio 提供参考和保存工具，按作者原名或标识�
       import.meta.resolve('tsx'),
       '--input-type=module',
       '--eval',
-      `await new (await import(${JSON.stringify(new URL('../src/implementations/full-context/mcp.ts', import.meta.url).href)})).全文MCP入口().启动()`,
+      `await new (await import(${JSON.stringify(new URL('../src/implementations/prompt-based/full-context/mcp.ts', import.meta.url).href)})).全文MCP入口().启动()`,
     ],
     cwd: tmpdir(),
   })
@@ -118,7 +120,7 @@ await test('真实 stdio 提供参考和保存工具，按作者原名或标识�
       import.meta.resolve('tsx'),
       '--input-type=module',
       '--eval',
-      `await new (await import(${JSON.stringify(new URL('../src/implementations/vector-retrieval/mcp.ts', import.meta.url).href)})).向量MCP入口().启动()`,
+      `await new (await import(${JSON.stringify(new URL('../src/implementations/prompt-based/vector-retrieval/mcp.ts', import.meta.url).href)})).向量MCP入口().启动()`,
     ],
     cwd: tmpdir(),
   })

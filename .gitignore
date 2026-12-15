@@ -1,6 +1,7 @@
 node_modules/
 runs/
-.env
+.project-config.key
+.env/*.decode
 *.tsbuildinfo
 /baselines
 /.cache/embeddings/

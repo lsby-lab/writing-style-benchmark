@@ -64,11 +64,20 @@ async function 读取代码版本(): Promise<复现信息['code']> {
 }
 
 export async function 收集复现信息(数据: 数据集, 实现: 参测实现): Promise<复现信息> {
-  let [代码, 评分源码] = await Promise.all([读取代码版本(), readFile(new URL('./scoring.ts', import.meta.url))])
+  let [代码, 公共评分源码, 参考评分源码, 生成评分源码] = await Promise.all([
+    读取代码版本(),
+    readFile(new URL('./scoring-common.ts', import.meta.url)),
+    readFile(new URL('./reference-scoring.ts', import.meta.url)),
+    readFile(new URL('./generation-scoring.ts', import.meta.url)),
+  ])
   return {
     code: 代码,
     datasetSha256: 计算指纹(数据),
-    scoringSourceSha256: createHash('sha256').update(评分源码).digest('hex'),
+    scoringSourceSha256: createHash('sha256')
+      .update(公共评分源码)
+      .update(参考评分源码)
+      .update(生成评分源码)
+      .digest('hex'),
     implementationConfig: structuredClone(实现.配置 ?? null),
   }
 }

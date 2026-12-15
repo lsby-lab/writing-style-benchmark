@@ -5,6 +5,11 @@
   "scripts": {
     "check": "tsc --noEmit",
     "check:all": "pnpm check && pnpm lint && pnpm format:check",
+    "env:decode": "tsx scripts/setup/env-crypto.ts decode",
+    "env:disable-encryption": "tsx scripts/setup/env-crypto.ts disable",
+    "env:enable-encryption": "tsx scripts/setup/env-crypto.ts enable",
+    "env:encode": "tsx scripts/setup/env-crypto.ts encode",
+    "env:status": "tsx scripts/setup/env-crypto.ts status",
     "format": "prettier --write \"src/**/*.ts\" \"scripts/**/*.ts\" \"tests/**/*.ts\" \"docs/**/*.md\" README.md AGENTS.md package.json eslint.config.mjs .prettierrc --ignore-unknown --no-error-on-unmatched-pattern",
     "format:check": "prettier --check \"src/**/*.ts\" \"scripts/**/*.ts\" \"tests/**/*.ts\" \"docs/**/*.md\" README.md AGENTS.md package.json eslint.config.mjs .prettierrc --ignore-unknown --no-error-on-unmatched-pattern",
     "lint": "eslint src scripts tests --no-error-on-unmatched-pattern",

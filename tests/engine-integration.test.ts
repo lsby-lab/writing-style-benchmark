@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { z } from 'zod'
-import { 作者, 全文实现, 写作题目, 参考实现, 测试引擎, type 参考输入 } from '../src/engine/index.js'
+import { 仿写评分器, 作者, 全文实现, 写作题目, 参考实现, 测试引擎, type 参考输入 } from '../src/engine/index.js'
 import { 构造参考文本 } from '../src/implementations/base.js'
 
 class 异步参考实现 extends 参考实现 {
@@ -69,34 +69,44 @@ await test('API 顺序作答评分并直接生成独立基线，两份 API 配�
       最少字数: 1,
       最多字数: 30,
     })
-    let 通用配置 = { 题目: [题], 作者: [作者.朱光潜], 实现: new 全文实现(), 基线目录: 目录 }
+    let 通用配置 = { 题目: 题, 作者: 作者.朱光潜, 实现: new 全文实现(), 基线目录: 目录 }
     let 有效API = { 地址: `${端点}/writer`, 模型: 'writer', 密钥: '' }
     assert.throws(
-      () => new 测试引擎({ ...通用配置, 答题API: { ...有效API, 地址: '' }, 评分API: 有效API }),
+      () =>
+        new 测试引擎({
+          ...通用配置,
+          答题API: { ...有效API, 地址: '' },
+          评分器: new 仿写评分器({ 作者: 作者.朱光潜, api配置: 有效API }),
+        }),
       /答题API.地址不能为空/,
     )
     assert.throws(
-      () => new 测试引擎({ ...通用配置, 答题API: 有效API, 评分API: { ...有效API, 模型: '' } }),
+      () => new 仿写评分器({ 作者: 作者.朱光潜, api配置: { ...有效API, 模型: '' } }),
       /评分API.模型不能为空/,
     )
     assert.throws(
-      () => new 测试引擎({ ...通用配置, 答题API: 有效API, 评分API: { ...有效API, 地址: 'file:///tmp/model' } }),
+      () => new 仿写评分器({ 作者: 作者.朱光潜, api配置: { ...有效API, 地址: 'file:///tmp/model' } }),
       /评分API.地址必须使用 HTTP/,
     )
     assert.equal(请求们.length, 0)
     assert.deepEqual(await readdir(目录), [])
     let 引擎 = new 测试引擎({
-      题目: [题],
-      作者: [作者.朱光潜],
+      题目: 题,
+      作者: 作者.朱光潜,
       实现: new 异步参考实现(),
       基线目录: 目录,
       答题API: { 地址: `${端点}/writer`, 模型: 'writer-requested', 密钥: 'writer-secret', 参数: { temperature: 0.8 } },
-      评分API: { 地址: `${端点}/judge/v1`, 模型: 'judge-requested', 密钥: 'judge-secret', 参数: { temperature: 0.1 } },
+      评分器: new 仿写评分器({
+        作者: 作者.朱光潜,
+        api配置: {
+          地址: `${端点}/judge/v1`,
+          模型: 'judge-requested',
+          密钥: 'judge-secret',
+          参数: { temperature: 0.1 },
+        },
+      }),
     })
-    let 结果 = await 引擎.运行()
-    let 项 = 结果[0]
-    assert.ok(项 !== undefined)
-    assert.equal(结果.length, 1)
+    let 项 = await 引擎.运行()
     assert.match(path.basename(项.目录), /^\d{13}$/)
     assert.equal(请求们.length, 2)
     let 答题请求 = 请求们.at(0)
@@ -201,12 +211,12 @@ await test('API 顺序作答评分并直接生成独立基线，两份 API 配�
     评分有效 = false
     let 失败目录 = path.join(目录, 'failure')
     let 失败引擎 = new 测试引擎({
-      题目: [题],
-      作者: [作者.朱光潜],
+      题目: 题,
+      作者: 作者.朱光潜,
       实现: new 全文实现(),
       基线目录: 失败目录,
       答题API: { 地址: `${端点}/writer`, 模型: 'writer', 密钥: '' },
-      评分API: { 地址: `${端点}/judge`, 模型: 'judge', 密钥: '' },
+      评分器: new 仿写评分器({ 作者: 作者.朱光潜, api配置: { 地址: `${端点}/judge`, 模型: 'judge', 密钥: '' } }),
     })
     await assert.rejects(失败引擎.运行())
     assert.equal(请求们.length, 4)
