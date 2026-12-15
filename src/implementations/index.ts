@@ -1,6 +1,7 @@
 export * from './base.js'
 export { 场景适配实现 } from './context-fit/index.js'
 export { 全文实现 } from './full-context/index.js'
+export { IR流水线实现, type IR流水线模型配置, type IR流水线配置 } from './ir-pipeline/index.js'
 export { 纯题目实现 } from './question-only/index.js'
 export { 随机抽句AI透镜实现, type 随机抽句AI透镜模型配置, type 随机抽句AI透镜配置 } from './random-ai-lenses/index.js'
 export { 随机抽句形式透镜实现, type 随机抽句形式透镜配置 } from './random-form-lens/index.js'

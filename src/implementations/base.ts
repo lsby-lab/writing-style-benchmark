@@ -4,6 +4,7 @@ import type { API配置 } from '../engine/execution/model.js'
 import type { 写作题目 } from '../questions/question.js'
 
 export type 参考输入 = { 作者: 作者资料; 写作任务: string }
+export type 生成输入 = { 写作任务: string }
 
 /** API、MCP 和评分共用资料说明，不附加作者身份。 */
 export function 构造参考文本(原文: string): string {
@@ -23,10 +24,10 @@ export abstract class 参考实现 extends 参测实现 {
   public abstract 获取参考文本(输入: 参考输入): string | Promise<string>
 }
 
-/** 参测方案自行完成文风生成，直接输出最终正文。 */
+/** 参测方案自行完成文风生成，直接输出最终正文，不依赖作家参考。 */
 export abstract class 生成实现 extends 参测实现 {
   public readonly 模式 = '直接生成' as const
-  public abstract 生成正文(输入: 参考输入): string | Promise<string>
+  public abstract 生成正文(输入: 生成输入): string | Promise<string>
 }
 
 export type 参测方案 = 参考实现 | 生成实现
@@ -41,14 +42,7 @@ export type 参考引擎配置 = {
   基线目录?: string
 }
 
-export type 生成引擎配置 = {
-  题目: readonly 写作题目[]
-  作者: readonly 作者姓名[]
-  实现: 生成实现
-  评分API: API配置
-  仓库目录?: string
-  基线目录?: string
-}
+export type 生成引擎配置 = { 题目: readonly 写作题目[]; 实现: 生成实现; 仓库目录?: string; 基线目录?: string }
 
 export type 引擎配置 = 参考引擎配置 | 生成引擎配置
 

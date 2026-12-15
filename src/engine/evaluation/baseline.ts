@@ -11,11 +11,11 @@ export type 基线记录 = {
   目录: string
   编号: string
   时间戳: number
-  作者: 作者姓名
+  作者: 作者姓名 | null
   题目: 题目数据
   实现: string
   答题API: API配置 | null
-  评分API: API配置
+  评分API: API配置 | null
   状态: 'running' | 'complete' | 'failed'
   复现?: 复现信息
   答题消息指纹?: string
@@ -68,7 +68,7 @@ export async function 保存结果(记录: 基线记录): Promise<void> {
     updatedAt: new Date().toISOString(),
     status: 记录.状态,
     writer: 记录.答题API === null ? null : API元信息(记录.答题API, 记录.作答),
-    judge: API元信息(记录.评分API, 记录.评分调用),
+    judge: 记录.评分API === null ? null : API元信息(记录.评分API, 记录.评分调用),
     checks:
       记录.检查 === undefined
         ? null

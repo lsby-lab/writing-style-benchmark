@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { 构造参考文本, type 参测实现, type 参考实现, type 生成实现 } from '../implementations/base.js'
 import { 写作题目 } from '../questions/question.js'
-import { 加载数据集, type 作者资料, type 数据集 } from './data/dataset.js'
+import { 加载数据集 } from './data/dataset.js'
 import { 作者目录 } from './data/paths.js'
 import { 收集复现信息, type 复现信息 } from './evaluation/provenance.js'
 
@@ -21,14 +21,10 @@ function 去重校验实现列表<T extends 参测实现>(实现们: readonly T[
   return 注册实现
 }
 
-function 查找作者(数据: 数据集, author: string): 作者资料 | null {
-  return 数据.authors.find((候选) => 候选.姓名 === author || 作者目录(候选.姓名) === author) ?? null
-}
-
 async function 保存MCP基线结果(参数: {
   仓库目录: string
   题目: 写作题目
-  作者: string
+  作者: string | null
   实现名称: string
   参考文本: string
   正文: string
@@ -219,21 +215,15 @@ export async function 创建生成服务(
   服务.registerTool(
     'generate_text',
     {
-      description: '按生成实现、作者和当前写作任务直接生成带风格的正文。',
-      inputSchema: z.strictObject({
-        implementation: z.string().trim().min(1),
-        author: z.enum(数据.authors.flatMap((作者) => [作者.姓名, 作者目录(作者.姓名)])),
-        task: z.string().trim().min(1),
-      }),
+      description: '按生成实现和当前写作任务直接生成带风格的正文。',
+      inputSchema: z.strictObject({ implementation: z.string().trim().min(1), task: z.string().trim().min(1) }),
       annotations: { readOnlyHint: true },
     },
-    async ({ implementation, author, task }): Promise<CallToolResult> => {
+    async ({ implementation, task }): Promise<CallToolResult> => {
       let 实现 = 注册实现.find((候选) => 候选.名称 === implementation)
       if (实现 === undefined)
         return { isError: true, content: [{ type: 'text', text: `未知生成实现：${implementation}` }] }
-      let 作者 = 查找作者(数据, author)
-      if (作者 === null) return { isError: true, content: [{ type: 'text', text: `未知作者：${author}` }] }
-      let 正文 = await 实现.生成正文({ 作者: structuredClone(作者), 写作任务: task })
+      let 正文 = await 实现.生成正文({ 写作任务: task })
       return { content: [{ type: 'text', text: 正文 }] }
     },
   )
@@ -243,7 +233,6 @@ export async function 创建生成服务(
       description: '使用生成实现完成指定题目，自动检查并将正文保存到服务端 baselines 目录，不评分。',
       inputSchema: z.strictObject({
         implementation: z.string().trim().min(1),
-        author: z.enum(数据.authors.flatMap((作者) => [作者.姓名, 作者目录(作者.姓名)])),
         question: z.strictObject({
           id: z.string().min(1),
           title: z.string().min(1),
@@ -255,12 +244,10 @@ export async function 创建生成服务(
       }),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async ({ implementation, author, question }): Promise<CallToolResult> => {
+    async ({ implementation, question }): Promise<CallToolResult> => {
       let 实现 = 注册实现.find((候选) => 候选.名称 === implementation)
       if (实现 === undefined)
         return { isError: true, content: [{ type: 'text', text: `未知生成实现：${implementation}` }] }
-      let 作者 = 查找作者(数据, author)
-      if (作者 === null) return { isError: true, content: [{ type: 'text', text: `未知作者：${author}` }] }
       let 题目 = new 写作题目({
         编号: question.id,
         标题: question.title,
@@ -270,16 +257,8 @@ export async function 创建生成服务(
         最多字数: question.max,
       })
       let 复现 = await 收集复现信息(数据, 实现)
-      let 正文 = await 实现.生成正文(题目.出题(作者))
-      let 已保存 = await 保存MCP基线结果({
-        仓库目录,
-        题目,
-        作者: 作者.姓名,
-        实现名称: 实现.名称,
-        参考文本: '',
-        正文,
-        复现,
-      })
+      let 正文 = await 实现.生成正文({ 写作任务: 题目.导出().input })
+      let 已保存 = await 保存MCP基线结果({ 仓库目录, 题目, 作者: null, 实现名称: 实现.名称, 参考文本: '', 正文, 复现 })
       return { content: [{ type: 'text', text: JSON.stringify({ ...已保存, output: 正文 }) }] }
     },
   )
