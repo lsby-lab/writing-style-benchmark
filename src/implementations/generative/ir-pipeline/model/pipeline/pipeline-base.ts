@@ -31,11 +31,19 @@ export type 流水线运行状态 = {
   最佳正文: string | null
 }
 
-function 提取并修复JSON(文本: string): unknown {
-  let 清理 = 文本
+let 局部替换Schema = z
+  .object({ 替换列表: z.array(z.object({ 旧文本: z.string().min(1), 新文本: z.string() }).strict()).min(1) })
+  .strict()
+
+function 清理JSON围栏(文本: string): string {
+  return 文本
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/```\s*$/, '')
     .trim()
+}
+
+function 提取并修复JSON(文本: string): unknown {
+  let 清理 = 清理JSON围栏(文本)
   try {
     return JSON.parse(清理) as unknown
   } catch {
@@ -43,6 +51,46 @@ function 提取并修复JSON(文本: string): unknown {
     let 候选 = 匹配 !== null ? 匹配[0] : 清理
     return JSON.parse(jsonrepair(候选)) as unknown
   }
+}
+
+function 格式化草稿文本(文本: string, 解析值?: unknown): string {
+  if (解析值 !== undefined) return JSON.stringify(解析值, null, 2)
+  try {
+    return JSON.stringify(提取并修复JSON(文本), null, 2)
+  } catch {
+    return 清理JSON围栏(文本)
+  }
+}
+
+function 应用局部替换(草稿: string, 替换列表: ReadonlyArray<{ 旧文本: string; 新文本: string }>): string {
+  let 当前 = 草稿
+  for (let 项 of 替换列表) {
+    let 首次位置 = 当前.indexOf(项.旧文本)
+    if (首次位置 === -1) {
+      throw new Error(`局部替换失败：未在当前 JSON 草稿中找到旧文本：${JSON.stringify(项.旧文本)}`)
+    }
+    if (当前.indexOf(项.旧文本, 首次位置 + 项.旧文本.length) !== -1) {
+      throw new Error(
+        `局部替换失败：旧文本在当前 JSON 草稿中出现多次，请提供更多上下文使其唯一：${JSON.stringify(项.旧文本)}`,
+      )
+    }
+    当前 = `${当前.slice(0, 首次位置)}${项.新文本}${当前.slice(首次位置 + 项.旧文本.length)}`
+  }
+  return 当前
+}
+
+function 构造重试提示(错误: unknown, 错误信息: string, 当前草稿: string): string {
+  let 问题说明 =
+    错误 instanceof 规划错误
+      ? `规划违反领域约束。请根据每条问题的位置、原因和合法参照建议修复：\n${错误信息}`
+      : `JSON 校验失败：\n${错误信息}`
+  return [
+    问题说明,
+    `当前完整 JSON 草稿：\n${当前草稿}`,
+    '为避免长 JSON 全量重写引入新错误，请优先输出局部替换 JSON（仅返回需要修改的片段）：',
+    '{"替换列表":[{"旧文本":"当前草稿中唯一精确匹配的片段","新文本":"替换后的文本"}]}',
+    '要求：每条「旧文本」必须在当前草稿中唯一精确匹配；若改动过大或草稿结构损坏无法局部替换，也可直接输出修复后的完整目标 JSON。',
+  ].join('\n\n')
 }
 
 /** 构造全篇正文直出阶段的用户提示词，供流水线与反向委托会话共用。 */
@@ -146,6 +194,7 @@ export abstract class IR流水线基类 extends 生成实现 {
       { role: 'user', content: 用户提示 },
     ]
     let 最后错误: unknown = null
+    let 当前草稿: string | null = null
     let 支持温度 = this.完整配置.模型?.支持温度 ?? true
     let 支持JSON模式 = this.完整配置.模型?.支持JSON模式 ?? true
     for (let 尝试 = 0; 尝试 < 最多轮次; 尝试++) {
@@ -167,7 +216,17 @@ export abstract class IR流水线基类 extends 生成实现 {
       let 用量 = 响应.usage ?? null
       try {
         if (结束原因 === 'length') throw new Error(`${阶段}：模型输出被截断（length），本次结果作废，不重复相同请求`)
-        let 解析值 = schema.parse(提取并修复JSON(文本))
+        let 原始JSON = 提取并修复JSON(文本)
+        let 局部替换 = 当前草稿 !== null ? 局部替换Schema.safeParse(原始JSON) : null
+        let 目标JSON = 原始JSON
+        if (局部替换 !== null && 局部替换.success && 当前草稿 !== null) {
+          let 替换后文本 = 应用局部替换(当前草稿, 局部替换.data.替换列表)
+          当前草稿 = 格式化草稿文本(替换后文本)
+          目标JSON = 提取并修复JSON(替换后文本)
+        } else {
+          当前草稿 = 格式化草稿文本(文本, 原始JSON)
+        }
+        let 解析值 = schema.parse(目标JSON)
         状态.模型调用列表.push({
           阶段,
           轮次: 尝试 + 1,
@@ -188,6 +247,9 @@ export abstract class IR流水线基类 extends 生成实现 {
               ? 错误.message
               : String(错误)
         最后错误 = 错误
+        if (当前草稿 === null) {
+          当前草稿 = 格式化草稿文本(文本)
+        }
         状态.模型调用列表.push({
           阶段,
           轮次: 尝试 + 1,
@@ -202,13 +264,7 @@ export abstract class IR流水线基类 extends 生成实现 {
         })
         if (结束原因 === 'length') throw 错误
         消息列表.push({ role: 'assistant', content: 文本 })
-        消息列表.push({
-          role: 'user',
-          content:
-            错误 instanceof 规划错误
-              ? `规划违反领域约束。请根据每条问题的位置、原因和合法参照建议重新组织计划，复核全部片段及回忆返回，输出符合 schema 的完整 JSON：\n${错误信息}`
-              : `JSON 校验失败，请严格按 schema 修复后重新输出纯 JSON：\n${错误信息}`,
-        })
+        消息列表.push({ role: 'user', content: 构造重试提示(错误, 错误信息, 当前草稿) })
       }
     }
     throw 最后错误 instanceof Error ? 最后错误 : new Error(String(最后错误))
