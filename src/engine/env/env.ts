@@ -11,6 +11,9 @@ let 环境变量模型 = z.object({
   LOCAL_GPT_OSS_20B_BASE_URL: z.string().url('必须是合法的 HTTP/HTTPS 地址'),
   LOCAL_GPT_OSS_20B_API_KEY: 非空字符串,
   LOCAL_GPT_OSS_20B_MODEL: 非空字符串,
+  OPENAI_BASE_URL: z.string().url('必须是合法的 HTTP/HTTPS 地址').optional(),
+  OPENAI_API_KEY: 非空字符串.optional(),
+  OPENAI_MODEL: 非空字符串.optional(),
 })
 
 export type 环境变量配置 = z.infer<typeof 环境变量模型>
