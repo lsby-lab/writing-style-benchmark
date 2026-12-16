@@ -12,8 +12,25 @@ import { 礼貌策略理论 } from '../model/theories/politeness-theory.js'
 import { 韵律封装理论 } from '../model/theories/prosody-theory.js'
 import { 言语行为理论 } from '../model/theories/speech-act-theory.js'
 
-let 首段结构Schema = z.object({ 标题: z.string().min(1), 正文: z.string().min(1) })
-let 续段结构Schema = z.object({ 正文: z.string().min(1) })
+let 首段结构Schema = z.object({
+  标题: z
+    .string()
+    .regex(/^[^\r\n]+$/u, '标题须单行')
+    .trim()
+    .min(1),
+  正文: z
+    .string()
+    .regex(/^[^\r\n]+$/u, '片段正文须为连续自然段，段内不得换行')
+    .trim()
+    .min(1),
+})
+let 续段结构Schema = z.object({
+  正文: z
+    .string()
+    .regex(/^[^\r\n]+$/u, '片段正文须为连续自然段，段内不得换行')
+    .trim()
+    .min(1),
+})
 
 /**
  * 逐段生成流水线：

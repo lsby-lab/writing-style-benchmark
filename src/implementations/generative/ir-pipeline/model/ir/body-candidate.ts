@@ -8,7 +8,20 @@ export let 正文结构Schema = z
       .regex(/^[^\r\n]+$/u, '标题须单行')
       .trim()
       .min(1),
-    片段列表: z.array(z.object({ 片段key: z.string().trim().min(1), 正文: z.string().trim().min(1) }).strict()).min(1),
+    片段列表: z
+      .array(
+        z
+          .object({
+            片段key: z.string().trim().min(1),
+            正文: z
+              .string()
+              .regex(/^[^\r\n]+$/u, '片段正文须为连续自然段，段内不得换行')
+              .trim()
+              .min(1),
+          })
+          .strict(),
+      )
+      .min(1),
   })
   .strict()
 
