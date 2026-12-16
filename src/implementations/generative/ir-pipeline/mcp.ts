@@ -8,7 +8,6 @@ export class IR流水线MCP入口 extends 生成MCP入口 {
     let 环境 = 获得环境配置()
     super(
       new IR流水线实现({
-        候选数量: 3,
         模型: {
           地址: 环境.DEEPSEEK_BASE_URL,
           密钥: 环境.DEEPSEEK_API_KEY,

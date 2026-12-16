@@ -25,14 +25,12 @@ export type 风格参数配置 = {
 
 export type IR流水线配置 = {
   模型?: IR流水线模型配置 | undefined
-  候选数量?: number | undefined
   风格参数?: 风格参数配置 | undefined
   调试回调?: ((详情: 流水线调试详情) => void) | undefined
 }
 
 export type 可序列化IR流水线配置 = {
   模型?: (Omit<IR流水线模型配置, '密钥'> & { 密钥: string }) | undefined
-  候选数量?: number | undefined
   风格参数?: 风格参数配置 | undefined
 }
 
@@ -49,7 +47,6 @@ export function 脱敏流水线配置(配置: IR流水线配置): 可序列化IR
       ...(配置.模型.支持JSON模式 !== undefined ? { 支持JSON模式: 配置.模型.支持JSON模式 } : {}),
     }
   }
-  if (配置.候选数量 !== undefined) 结果.候选数量 = 配置.候选数量
   if (配置.风格参数 !== undefined) 结果.风格参数 = { ...配置.风格参数, 典型句长区间: [...配置.风格参数.典型句长区间] }
   return 结果
 }

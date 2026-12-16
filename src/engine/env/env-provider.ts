@@ -17,5 +17,5 @@ export function 读取并校验环境<T extends z.ZodRawShape>(schema: z.ZodObje
   let 环境文件 = 显式环境文件 !== undefined && 显式环境文件 !== '' ? 显式环境文件 : 默认环境文件
   let 项目根目录 = 解析项目根目录()
   let 文件变量 = parseEnv(读取环境文件明文(项目根目录, 环境文件))
-  return schema.parse({ ...文件变量, ...process.env })
+  return schema.parse(文件变量)
 }

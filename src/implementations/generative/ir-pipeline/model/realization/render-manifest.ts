@@ -1,4 +1,4 @@
-import type { 命题提及 } from '../domain/discourse-plan.js'
+import type { 命题提及, 话语片段 } from '../domain/discourse-plan.js'
 import type { 命题算子, 形式化IR } from '../domain/ir.js'
 import { 题元角色Schema } from '../planning/content-schema.js'
 
@@ -53,13 +53,11 @@ function 编译提及(ir: 形式化IR, 提及: 命题提及, 前文实体: Reado
   ].join('\n')
 }
 
-/** 将唯一核心事实、主线与局部时间参照编译为逐片段的正文约束。 */
-export function 编译IR渲染清单(ir: 形式化IR): string {
-  ir.校验表达覆盖()
+function 编译全局约束(ir: 形式化IR): string[] {
   let 内容 = ir.获得内容().导出快照()
   let 话语 = ir.获得话语().导出快照()
   let 语境 = ir.获得语境()
-  let 行 = [
+  return [
     `【交际语境】话题=${语境.语场话题}，媒介=${语境.语式媒介}，权力差=${语境.权力差}，社交距离=${语境.社交距离}`,
     '【事件核心事实与时间约束】',
     ...内容.时间范围列表.map((范围) => `- 时间范围 ${范围.key}：${范围.说明}`),
@@ -78,19 +76,36 @@ export function 编译IR渲染清单(ir: 形式化IR): string {
     '按主参照与每次提及的时间视角表达，保持参与者、处所、否定与假设。语言展开可以变化措辞、断句和比喻，实际发生与完成必须有命题依据。',
     '细化进入当前时期中的较具体时段，概括回到包含它的时期；这两种切换只改变时间粒度，不重复发生已讲述的事件。回忆结束按返回片段恢复原主线，局部回望结束恢复本片段参照。',
   ]
-  for (let 片段 of ir.获得话语().获得片段列表()) {
-    行.push(
-      `【片段 ${片段.key}】主时间范围=${片段.时间范围.key}，参照事件=${片段.参照事件?.key ?? '本范围的静态描述'}，视角=${片段.视角主体.概念原型}[${片段.视角主体.key}]`,
-      `进入方式=${JSON.stringify(片段.进入方式)}；本段目标字数=${片段.目标字数.join('～')}`,
-    )
-    let 前文实体 = new Set<string>()
-    for (let 提及 of 片段.提及列表) {
-      let 局部 = ir.获得话语().是局部回望(提及)
-      行.push(编译提及(ir, 提及, 局部 ? new Set() : 前文实体))
-      if (局部 === false && ir.获得提及注解(提及).信息裁剪?.保留该提及 === true) {
-        前文实体 = new Set(Object.values(ir.获得内容().获得命题语义(提及.命题).论元表).map((实体) => 实体.key))
-      }
+}
+
+function 编译片段清单(ir: 形式化IR, 片段: 话语片段): string[] {
+  let 行 = [
+    `【片段 ${片段.key}】主时间范围=${片段.时间范围.key}，参照事件=${片段.参照事件?.key ?? '本范围的静态描述'}，视角=${片段.视角主体.概念原型}[${片段.视角主体.key}]`,
+    `进入方式=${JSON.stringify(片段.进入方式)}`,
+  ]
+  let 前文实体 = new Set<string>()
+  for (let 提及 of 片段.提及列表) {
+    let 局部 = ir.获得话语().是局部回望(提及)
+    行.push(编译提及(ir, 提及, 局部 ? new Set() : 前文实体))
+    if (局部 === false && ir.获得提及注解(提及).信息裁剪?.保留该提及 === true) {
+      前文实体 = new Set(Object.values(ir.获得内容().获得命题语义(提及.命题).论元表).map((实体) => 实体.key))
     }
   }
+  return 行
+}
+
+/** 将唯一核心事实、主线与局部时间参照编译为逐片段的正文约束。 */
+export function 编译IR渲染清单(ir: 形式化IR): string {
+  ir.校验表达覆盖()
+  let 行 = 编译全局约束(ir)
+  for (let 片段 of ir.获得话语().获得片段列表()) {
+    行.push(...编译片段清单(ir, 片段))
+  }
   return 行.join('\n')
+}
+
+/** 为逐段生成策略编译单个片段的渲染约束与全局背景。 */
+export function 编译单片段渲染清单(ir: 形式化IR, 片段: 话语片段): string {
+  ir.校验表达覆盖()
+  return [...编译全局约束(ir), ...编译片段清单(ir, 片段)].join('\n')
 }
