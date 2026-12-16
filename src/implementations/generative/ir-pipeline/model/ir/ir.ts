@@ -32,10 +32,10 @@ export type 礼貌策略注解 = Readonly<{
 
 export type 评价策略注解 = Readonly<{
   态度类型: '无显性评价' | '情感' | '评判' | '鉴赏'
+  介入方式: '独白断言' | '留白试探' | '自我改口'
   级差力度: '低' | '中' | '高'
   修饰方式: '零修饰白描' | '动词内化方式' | '具象感官修饰'
   目标修饰词: string | null
-  禁用空洞修饰词: readonly string[]
 }>
 
 export type 词汇映射注解 = Readonly<{ 谓词目标词: string | null; 实体目标词表: ReadonlyMap<话语实体, string> }>
