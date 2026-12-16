@@ -1,7 +1,7 @@
-import type { 作者资料 } from '../engine/data/dataset.js'
+import type { 作者资料, 题目数据 } from '../engine/data/dataset.js'
 
 export type 参考输入 = { 作者: 作者资料; 写作任务: string }
-export type 生成输入 = { 写作任务: string; 记录目录?: string | undefined }
+export type 生成输入 = { 写作任务: string; 记录目录?: string | undefined; 题目?: 题目数据 }
 
 /** API、MCP 和评分共用资料说明，不附加作者身份。 */
 export function 构造参考文本(原文: string): string {

@@ -178,7 +178,7 @@ export class 形式化IR<扩展注解 extends Record<string, unknown> = Record<n
   }
   public 导出快照(): unknown {
     return {
-      模型版本: 2,
+      模型版本: 3,
       语境: this.获得语境(),
       内容: this.内容.导出快照(),
       话语: this.话语.导出快照(),

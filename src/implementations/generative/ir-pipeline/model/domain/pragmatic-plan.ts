@@ -25,7 +25,7 @@ export class 语用方案 {
     for (let 项 of 数据.提及决策) {
       let 提及 = ir.获得话语().获得提及(项.提及key)
       if (this.决策表.has(提及)) throw new Error(`重复的语用决策：${项.提及key}`)
-      let 实体名称 = new Set(Object.values(提及.命题.论元表).map((实体) => 实体.概念原型))
+      let 实体名称 = new Set(Object.values(ir.获得内容().获得命题语义(提及.命题).论元表).map((实体) => 实体.概念原型))
       let 替换名称 = new Set<string>()
       for (let 替换 of 项.实体词替换) {
         if (实体名称.has(替换.原概念) === false || 替换名称.has(替换.原概念))
@@ -34,7 +34,7 @@ export class 语用方案 {
       }
       let 已省略 = new Set<题元角色>()
       for (let 角色 of 项.省略题元列表) {
-        if (提及.命题.论元表[角色] === undefined || 已省略.has(角色))
+        if (ir.获得内容().获得命题语义(提及.命题).论元表[角色] === undefined || 已省略.has(角色))
           throw new Error(`提及 ${提及.key} 有无效或重复的省略题元`)
         已省略.add(角色)
       }
@@ -108,7 +108,7 @@ export class 语用方案 {
             return {
               谓词目标词: 项.谓词目标词,
               实体目标词表: new Map(
-                Object.values(提及.命题.论元表).flatMap((实体) => {
+                Object.values(this.ir.获得内容().获得命题语义(提及.命题).论元表).flatMap((实体) => {
                   let 替换 = 项.实体词替换.find((值) => 值.原概念 === 实体.概念原型)
                   return 替换 === undefined ? [] : [[实体, 替换.目标词] as const]
                 }),

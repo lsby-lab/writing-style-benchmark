@@ -1,17 +1,17 @@
 import { 内容传输Schema, type 内容传输数据, type 命题算子, type 题元角色 } from '../planning/content-schema.js'
+import { 规划错误, type 规划问题 } from './plan-errors.js'
 
 export type { 命题算子, 时体状态, 题元角色 } from '../planning/content-schema.js'
 export type 话语实体 = Readonly<{ key: string; 概念原型: string; 实体类别: '人称' | '事物' | '抽象概念' | '事件' }>
 export type 时间范围 = Readonly<{ key: string; 说明: string }>
-export type 事件 = Readonly<{ key: string; 说明: string; 时间范围: 时间范围 }>
-export type 原子命题 = Readonly<{
-  key: string
-  谓词: string
-  论元表: Readonly<Partial<Record<题元角色, 话语实体>>>
-  算子: readonly 命题算子[]
-  事件: 事件 | null
-  时间范围: 时间范围
-}>
+export type 命题语义 = Readonly<{ 谓词: string; 论元表: Readonly<Partial<Record<题元角色, 话语实体>>> }>
+export type 事件 = Readonly<{ key: string; 核心发生: 命题语义; 时间范围: 时间范围 }>
+export type 原子命题 = Readonly<{ key: string; 算子: readonly 命题算子[] }> &
+  (
+    | Readonly<{ 类型: '事件断言'; 事件: 事件 }>
+    | Readonly<{ 类型: '时限状态'; 语义: 命题语义; 有效范围: 时间范围 }>
+    | Readonly<{ 类型: '一般判断'; 语义: 命题语义 }>
+  )
 export type 内容关系 = Readonly<{ 源命题: 原子命题; 目标命题: 原子命题; 关系: '因果' | '条件'; 反事实: boolean }>
 
 /**
@@ -25,10 +25,12 @@ export class 内容模型 {
   private readonly 事件表 = new Map<string, 事件>()
   private readonly 命题表 = new Map<string, 原子命题>()
   private readonly 范围可达 = new Map<string, Set<string>>()
+  private readonly 包含可达 = new Map<string, Set<string>>()
   private readonly 事件可达 = new Map<string, Set<string>>()
 
   public constructor(输入: 内容传输数据) {
     this.数据 = 内容传输Schema.parse(输入)
+    this.检查引用()
     for (let 项 of this.数据.实体列表) {
       if (this.实体表.has(项.key)) throw new Error(`重复实体：${项.key}`)
       this.实体表.set(项.key, Object.freeze({ ...项 }))
@@ -41,34 +43,60 @@ export class 内容模型 {
       if (this.事件表.has(项.key)) throw new Error(`重复事件：${项.key}`)
       this.事件表.set(
         项.key,
-        Object.freeze({ key: 项.key, 说明: 项.说明, 时间范围: this.获得时间范围(项.时间范围key) }),
+        Object.freeze({
+          key: 项.key,
+          核心发生: this.水合语义(项.核心发生),
+          时间范围: this.获得时间范围(项.时间范围key),
+        }),
       )
     }
     for (let 项 of this.数据.命题列表) {
       if (this.命题表.has(项.key)) throw new Error(`重复命题：${项.key}`)
-      let 论元表: Partial<Record<题元角色, 话语实体>> = {}
-      for (let 论元 of 项.论元) {
-        if (论元表[论元.角色] !== undefined) throw new Error(`命题 ${项.key} 重复题元：${论元.角色}`)
-        let 实体 = this.实体表.get(论元.实体key)
-        if (实体 === undefined) throw new Error(`不存在的实体：${论元.实体key}`)
-        论元表[论元.角色] = 实体
+      let 共用 = { key: 项.key, 算子: Object.freeze([...项.算子]) }
+      switch (项.类型) {
+        case '事件断言':
+          this.命题表.set(项.key, Object.freeze({ ...共用, 类型: 项.类型, 事件: this.获得事件(项.事件key) }))
+          break
+        case '时限状态':
+          this.命题表.set(
+            项.key,
+            Object.freeze({
+              ...共用,
+              类型: 项.类型,
+              语义: this.水合语义(项.语义),
+              有效范围: this.获得时间范围(项.有效范围key),
+            }),
+          )
+          break
+        case '一般判断':
+          this.命题表.set(项.key, Object.freeze({ ...共用, 类型: 项.类型, 语义: this.水合语义(项.语义) }))
+          break
       }
-      let 时间范围 = this.获得时间范围(项.时间范围key)
-      let 事件 = 项.事件key === null ? null : this.获得事件(项.事件key)
-      if (事件 !== null && 事件.时间范围 !== 时间范围) throw new Error(`命题 ${项.key} 与事件的时间范围冲突`)
-      this.命题表.set(
-        项.key,
-        Object.freeze({
-          key: 项.key,
-          谓词: 项.谓词,
-          论元表: Object.freeze(论元表),
-          算子: Object.freeze([...项.算子]),
-          事件,
-          时间范围,
-        }),
-      )
     }
+    this.构建先后(
+      this.范围表,
+      this.数据.范围包含.map((边) => ({ 先key: 边.外key, 后key: 边.内key })),
+      this.包含可达,
+    )
     this.构建先后(this.范围表, this.数据.范围先后, this.范围可达)
+    for (let 外 of this.范围表.values())
+      for (let 内 of this.范围表.values()) {
+        if (this.范围包含(外, 内) && (this.范围先于(外, 内) || this.范围先于(内, 外)))
+          throw new Error('范围包含与先后冲突')
+      }
+    let 变化 = true
+    while (变化) {
+      变化 = false
+      let 下推边: Array<{ 先key: string; 后key: string }> = []
+      for (let 先 of this.范围表.values())
+        for (let 后 of this.范围表.values()) {
+          if (this.范围先于(先, 后)) {
+            下推边.push({ 先key: 先.key, 后key: 后.key })
+            if (this.范围可达.get(先.key)?.has(后.key) !== true) 变化 = true
+          }
+        }
+      if (变化) this.构建先后(this.范围表, 下推边, this.范围可达)
+    }
     let 事件边 = [...this.数据.事件先后]
     for (let 先 of this.事件表.values()) {
       for (let 后 of this.事件表.values()) {
@@ -97,6 +125,10 @@ export class 内容模型 {
   public 获得时间范围列表(): readonly 时间范围[] {
     return Object.freeze([...this.范围表.values()])
   }
+  public 获得范围内事件(范围: 时间范围): readonly 事件[] {
+    if (this.获得时间范围(范围.key) !== 范围) throw new Error('时间范围不属于当前内容模型')
+    return Object.freeze(this.获得事件列表().filter((事件) => this.范围包含(范围, 事件.时间范围)))
+  }
   public 获得实体(key: string): 话语实体 {
     let 值 = this.实体表.get(key)
     if (值 === undefined) throw new Error(`不存在的实体：${key}`)
@@ -124,7 +156,12 @@ export class 内容模型 {
   public 范围先于(先: 时间范围, 后: 时间范围): boolean {
     if (this.获得时间范围(先.key) !== 先 || this.获得时间范围(后.key) !== 后)
       throw new Error('时间范围不属于当前内容模型')
-    return this.范围可达.get(先.key)?.has(后.key) === true
+    for (let 外先 of this.范围表.values())
+      for (let 外后 of this.范围表.values()) {
+        if (this.范围包含(外先, 先) && this.范围包含(外后, 后) && this.范围可达.get(外先.key)?.has(外后.key) === true)
+          return true
+      }
+    return false
   }
   public 获得内容关系(): readonly 内容关系[] {
     return Object.freeze(
@@ -142,6 +179,94 @@ export class 内容模型 {
     return structuredClone(this.数据)
   }
 
+  public 获得命题语义(命题: 原子命题): 命题语义 {
+    this.校验命题归属(命题)
+    switch (命题.类型) {
+      case '事件断言':
+        return 命题.事件.核心发生
+      case '时限状态':
+      case '一般判断':
+        return 命题.语义
+    }
+  }
+  public 获得命题事件(命题: 原子命题): 事件 | null {
+    this.校验命题归属(命题)
+    return 命题.类型 === '事件断言' ? 命题.事件 : null
+  }
+  public 获得命题时间范围(命题: 原子命题): 时间范围 | null {
+    this.校验命题归属(命题)
+    switch (命题.类型) {
+      case '事件断言':
+        return 命题.事件.时间范围
+      case '时限状态':
+        return 命题.有效范围
+      case '一般判断':
+        return null
+    }
+  }
+  public 范围包含(外: 时间范围, 内: 时间范围): boolean {
+    if (this.获得时间范围(外.key) !== 外 || this.获得时间范围(内.key) !== 内)
+      throw new Error('时间范围不属于当前内容模型')
+    return 外 === 内 || this.包含可达.get(外.key)?.has(内.key) === true
+  }
+  private 检查引用(): void {
+    let 问题: 规划问题[] = []
+    let 实体 = new Set(this.数据.实体列表.map((x) => x.key)),
+      范围 = new Set(this.数据.时间范围列表.map((x) => x.key)),
+      事件 = new Set(this.数据.事件列表.map((x) => x.key)),
+      命题 = new Set(this.数据.命题列表.map((x) => x.key))
+    let 检查 = (集合: ReadonlySet<string>, key: string, 位置: string): void => {
+      if (集合.has(key) === false) 问题.push({ 位置, 原因: `引用不存在：${key}` })
+    }
+    let 语义 = (项: 内容传输数据['事件列表'][number]['核心发生'], 位置: string): void => {
+      for (let 论元 of 项.论元) 检查(实体, 论元.实体key, 位置)
+    }
+    for (let 项 of this.数据.事件列表) {
+      检查(范围, 项.时间范围key, `事件 ${项.key}`)
+      语义(项.核心发生, `事件 ${项.key}`)
+    }
+    for (let 项 of this.数据.命题列表)
+      switch (项.类型) {
+        case '事件断言':
+          检查(事件, 项.事件key, `命题 ${项.key}`)
+          break
+        case '时限状态':
+          检查(范围, 项.有效范围key, `命题 ${项.key}`)
+          语义(项.语义, `命题 ${项.key}`)
+          break
+        case '一般判断':
+          语义(项.语义, `命题 ${项.key}`)
+          break
+      }
+    for (let 边 of this.数据.事件先后) {
+      检查(事件, 边.先key, '事件先后')
+      检查(事件, 边.后key, '事件先后')
+    }
+    for (let 边 of this.数据.范围先后) {
+      检查(范围, 边.先key, '范围先后')
+      检查(范围, 边.后key, '范围先后')
+    }
+    for (let 边 of this.数据.范围包含) {
+      检查(范围, 边.外key, '范围包含')
+      检查(范围, 边.内key, '范围包含')
+    }
+    for (let 边 of this.数据.内容关系列表) {
+      检查(命题, 边.源key, '内容关系')
+      检查(命题, 边.目标key, '内容关系')
+    }
+    if (问题.length > 0) throw new 规划错误(问题)
+  }
+  private 校验命题归属(命题: 原子命题): void {
+    if (this.获得命题(命题.key) !== 命题) throw new Error('命题不属于当前内容模型')
+  }
+  private 水合语义(输入: 内容传输数据['事件列表'][number]['核心发生']): 命题语义 {
+    let 论元表: Partial<Record<题元角色, 话语实体>> = {}
+    for (let 论元 of 输入.论元) {
+      if (论元表[论元.角色] !== undefined) throw new Error('重复题元')
+      论元表[论元.角色] = this.获得实体(论元.实体key)
+    }
+    return Object.freeze({ 谓词: 输入.谓词, 论元表: Object.freeze(论元表) })
+  }
   private 构建先后<T>(
     表: ReadonlyMap<string, T>,
     边: readonly { 先key: string; 后key: string }[],

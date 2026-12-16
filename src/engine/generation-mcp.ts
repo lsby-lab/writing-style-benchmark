@@ -79,7 +79,7 @@ export async function 创建生成服务(
         最多字数: question.max,
       })
       let 复现 = await 收集复现信息(数据, 实现)
-      let 正文 = await 实现.生成正文({ 写作任务: 题目.导出().input })
+      let 正文 = await 实现.生成正文({ 写作任务: 题目.导出().input, 题目: 题目.导出() })
       let 已保存 = await 保存MCP基线结果({ 仓库目录, 题目, 作者: null, 实现名称: 实现.名称, 参考文本: '', 正文, 复现 })
       return { content: [{ type: 'text', text: JSON.stringify({ ...已保存, output: 正文 }) }] }
     },

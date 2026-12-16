@@ -47,7 +47,7 @@ export class 生成测试引擎 {
     await 保存结果(记录)
     try {
       let 开始时间 = Date.now()
-      let 正文 = await 配置.实现.生成正文({ 写作任务: 题目数据.input, 记录目录: 目录 })
+      let 正文 = await 配置.实现.生成正文({ 写作任务: 题目数据.input, 题目: 题目数据, 记录目录: 目录 })
       let 耗时秒 = (Date.now() - 开始时间) / 1000
       记录.作答 = {
         text: 正文,

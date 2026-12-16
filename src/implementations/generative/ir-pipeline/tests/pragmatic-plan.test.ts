@@ -16,20 +16,21 @@ function 构造提及示例(): { ir: 形式化IR; 首次: 命题提及; 回顾: 
       { key: 'train', 概念原型: '列车', 实体类别: '事物' },
     ],
     时间范围列表: [{ key: 'journey', 说明: '当前旅途' }],
-    事件列表: [{ key: 'waiting', 说明: '候车', 时间范围key: 'journey' }],
-    命题列表: [
+    事件列表: [
       {
-        key: 'wait',
-        谓词: '等待',
-        论元: [
-          { 角色: '施事', 实体key: 'me' },
-          { 角色: '受事', 实体key: 'train' },
-        ],
-        算子: [],
-        事件key: 'waiting',
+        key: 'waiting',
         时间范围key: 'journey',
+        核心发生: {
+          谓词: '等待',
+          论元: [
+            { 角色: '施事', 实体key: 'me' },
+            { 角色: '受事', 实体key: 'train' },
+          ],
+        },
       },
     ],
+    命题列表: [{ key: 'wait', 类型: '事件断言', 事件key: 'waiting', 算子: [] }],
+    范围包含: [],
     事件先后: [],
     范围先后: [],
     内容关系列表: [],
@@ -43,7 +44,16 @@ function 构造提及示例(): { ir: 形式化IR; 首次: 命题提及; 回顾: 
         视角主体key: 'me',
         进入方式: { 类型: '开篇' },
         目标字数: [10, 20],
-        提及列表: [{ key: 'first', 命题key: 'wait', 叙述用途: '首次呈现', 时体: '进行' }],
+        提及列表: [
+          {
+            key: 'first',
+            命题key: 'wait',
+            叙述用途: '首次呈现',
+            时间视角: { 类型: '主线' },
+            呈现阶段: '持续',
+            时体: '进行',
+          },
+        ],
       },
       {
         key: 'closing',
@@ -52,7 +62,16 @@ function 构造提及示例(): { ir: 形式化IR; 首次: 命题提及; 回顾: 
         视角主体key: 'me',
         进入方式: { 类型: '承接' },
         目标字数: [10, 20],
-        提及列表: [{ key: 'recall', 命题key: 'wait', 叙述用途: '回顾', 时体: '已然' }],
+        提及列表: [
+          {
+            key: 'recall',
+            命题key: 'wait',
+            叙述用途: '复提',
+            时间视角: { 类型: '主线' },
+            呈现阶段: '完成',
+            时体: '已然',
+          },
+        ],
       },
     ],
     关系列表: [],
@@ -111,8 +130,8 @@ await test('同一命题首次呈现与回顾共享事件身份且分别执行�
 
   assert.notEqual(首次, 回顾)
   assert.equal(首次.命题, 回顾.命题)
-  assert.equal(首次.命题.事件, ir.获得内容().获得事件('waiting'))
-  assert.equal(回顾.命题.事件, 首次.命题.事件)
+  assert.equal(ir.获得内容().获得命题事件(首次.命题), ir.获得内容().获得事件('waiting'))
+  assert.equal(ir.获得内容().获得命题事件(回顾.命题), ir.获得内容().获得命题事件(首次.命题))
   assert.ok(第一份.词汇映射 !== undefined && 第二份.词汇映射 !== undefined)
   assert.equal(第一份.词汇映射.谓词目标词, '等着')
   assert.equal(第二份.词汇映射.谓词目标词, '苦等')
@@ -125,7 +144,7 @@ await test('同一命题首次呈现与回顾共享事件身份且分别执行�
   assert.deepEqual(ir.获得提及注解(首次), {})
   let 清单 = 编译IR渲染清单(完成)
   assert.match(清单, /提及 first：命题=wait，事件=waiting，用途=首次呈现/)
-  assert.match(清单, /提及 recall：命题=wait，事件=waiting，用途=回顾/)
+  assert.match(清单, /提及 recall：命题=wait，事件=waiting，用途=复提/)
   assert.match(清单, /慢车\[train\]/)
   assert.match(清单, /那趟车\[train\]/)
 })

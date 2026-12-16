@@ -35,7 +35,7 @@ export async function 保存流水线中间记录(基线目录: string, 详情: 
 
   await Promise.all([
     写入JSON文件(path.join(输出目录, 'run-summary.json'), {
-      模型版本: 2,
+      模型版本: 3,
       状态: 详情.状态,
       开始时间: 详情.开始时间,
       结束时间: 详情.结束时间,
@@ -50,7 +50,7 @@ export async function 保存流水线中间记录(基线目录: string, 详情: 
       错误: 详情.错误 ?? null,
     }),
     写入JSON文件(path.join(输出目录, 'phase1-content-model.json'), {
-      模型版本: 2,
+      模型版本: 3,
       内容: 详情.内容记录,
       初始IR记录: 详情.初始IR记录,
     }),
@@ -65,6 +65,7 @@ export async function 保存流水线中间记录(基线目录: string, 详情: 
       形式生成目标: 详情.运行参数.形式生成目标,
       最佳候选序号: 详情.最佳候选序号,
       候选评估列表: 详情.候选评估列表,
+      候选生成错误: 详情.候选生成错误,
     }),
     写入JSON文件(path.join(输出目录, 'llm-calls.json'), 详情.模型调用列表),
   ])

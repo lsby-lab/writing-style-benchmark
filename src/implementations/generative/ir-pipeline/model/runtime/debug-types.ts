@@ -1,5 +1,8 @@
-import type { 语言形式实测指标, 语言形式生成目标快照 } from '@lsby/lens-box-language-form-lens'
+import type { 语言形式生成目标快照 } from '@lsby/lens-box-language-form-lens'
+import type { 候选评估详情 } from '../realization/candidates.js'
 import type { IR流水线模型配置, 风格参数配置 } from './config.js'
+
+export type { 候选评估详情 } from '../realization/candidates.js'
 
 export type 模型调用记录 = {
   阶段: string
@@ -22,17 +25,6 @@ export type 流水线节点轨迹 = {
   提及槽位快照: Array<{ 提及key: string; 命题key: string; 槽位值: unknown }>
 }
 
-export type 候选评估详情 = {
-  序号: number
-  正文: string
-  字数: number
-  总分: number
-  综合分: number
-  命中项: string[]
-  偏离项: string[]
-  实测指标: 语言形式实测指标
-}
-
 export type 流水线调试详情 = {
   状态: 'completed' | 'failed'
   开始时间: string
@@ -53,6 +45,7 @@ export type 流水线调试详情 = {
   最终注解快照: unknown
   渲染清单: string
   候选评估列表: 候选评估详情[]
+  候选生成错误: Array<{ 序号: number; 阶段: string; 错误: string }>
   最佳候选序号: number | null
   最终正文: string | null
   模型调用列表: 模型调用记录[]
