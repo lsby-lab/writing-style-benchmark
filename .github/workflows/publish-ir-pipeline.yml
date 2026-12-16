@@ -6,7 +6,7 @@ on:
       - master
       - main
     paths:
-      - 'packages/ir-pipeline/**'
+      - 'packages/ir-pipeline/package.json'
       - '.github/workflows/publish-ir-pipeline.yml'
   workflow_dispatch:
 
@@ -47,7 +47,7 @@ jobs:
           PKG_VER=$(node -p "require('./package.json').version")
           echo "name=$PKG_NAME" >> "$GITHUB_OUTPUT"
           echo "version=$PKG_VER" >> "$GITHUB_OUTPUT"
-          if npm view "${PKG_NAME}@${PKG_VER}" version >/dev/null 2>&1; then
+          if curl -sSf -H "Cache-Control: no-cache" "https://registry.npmjs.org/${PKG_NAME}/${PKG_VER}" >/dev/null 2>&1; then
             echo "published=true" >> "$GITHUB_OUTPUT"
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
