@@ -1,4 +1,4 @@
-﻿import { 获得环境配置 } from '../../../engine/env/env.js'
+import { 获得环境配置 } from '../../../engine/env/env.js'
 import { 生成MCP入口 } from '../base.js'
 import { IR流水线实现 } from './index.js'
 
@@ -20,7 +20,7 @@ export class IR流水线MCP入口 extends 生成MCP入口 {
           句长倾向: '短句为主',
           典型句长区间: [8, 18],
           偏好结尾标点: '。',
-          心理与姿态描述: '冷静克制、不绕弯子、不煽情、厌恶空洞排比和鸡汤总结，像一个清醒的观察者在记笔记',
+          心理与姿态描述: '冷静克制、像一个清醒的观察者在记笔记',
           权力差: 0.2,
           社交距离: 0.6,
         },
