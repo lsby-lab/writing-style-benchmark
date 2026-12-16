@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { 正文候选, 正文结构Schema } from '../ir/body-candidate.js'
 import { 叠加IR, type 基础IR, type 完整IR } from '../ir/ir.js'
@@ -53,7 +52,7 @@ export class IR写作会话 {
 
   private constructor(输入: { 写作任务: string; 风格?: 可选风格参数配置 | undefined }) {
     if (输入.写作任务.trim() === '') throw new Error('写作任务不能为空')
-    this.会话id = randomUUID()
+    this.会话id = globalThis.crypto.randomUUID()
     this.写作任务 = 输入.写作任务.trim()
     this.风格 = 合并风格参数(输入.风格)
     this.题目类型 = this.写作任务.includes('对话') ? 'dialogue' : 'article'

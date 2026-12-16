@@ -13,7 +13,6 @@ import {
   type 风格参数配置,
 } from '../runtime/config.js'
 import type { 模型调用记录, 流水线调试详情, 理论执行轨迹 } from '../runtime/debug-types.js'
-import { 保存流水线中间记录 } from '../runtime/recorder.js'
 import type { 模型调用器, 模型调用选项, 语言学理论 } from '../theories/theory-types.js'
 
 export type IR写作输入 = {
@@ -283,7 +282,7 @@ export abstract class IR流水线基类 {
     let 风格 = this.完整配置.风格参数 ?? 默认风格参数
     let 提示任务 = 输入.写作任务.trim()
     let 题目类型 = 输入.题目?.kind ?? (输入.写作任务.includes('对话') ? 'dialogue' : 'article')
-    let 客户端 = new OpenAI({ apiKey: 模型配置.密钥, baseURL: 模型配置.地址 })
+    let 客户端 = new OpenAI({ apiKey: 模型配置.密钥, baseURL: 模型配置.地址, dangerouslyAllowBrowser: true })
     let 模型调用列表: 模型调用记录[] = []
     let 状态: 流水线运行状态 = {
       客户端,
@@ -339,6 +338,7 @@ export abstract class IR流水线基类 {
     }
     this.完整配置.调试回调?.(详情)
     if (输入.记录目录 !== undefined) {
+      let { 保存流水线中间记录 } = await import('../runtime/recorder.js')
       await 保存流水线中间记录(输入.记录目录, 详情)
     }
   }
