@@ -42,6 +42,10 @@ export let 风格参数Schema = z
     裁剪: 信息裁剪理论.参数Schema.optional(),
     词汇: 词汇映射理论.参数Schema.optional(),
     韵律: 韵律封装理论.参数Schema,
+    风格例句: z
+      .array(z.string().trim().min(1))
+      .optional()
+      .describe('可选的表层渲染例句列表；传入时在最终渲染阶段作为语感示范，不传则不注入'),
   })
   .strict()
 
@@ -62,6 +66,10 @@ export let 可选风格参数Schema = z
     裁剪: 信息裁剪理论.参数Schema.optional(),
     词汇: 词汇映射理论.参数Schema.optional(),
     韵律: 韵律封装理论.参数Schema.partial().optional(),
+    风格例句: z
+      .array(z.string().trim().min(1))
+      .optional()
+      .describe('可选的表层渲染例句列表；传入时在最终渲染阶段作为语感示范，不传则不注入'),
   })
   .strict()
 
@@ -127,6 +135,7 @@ export function 合并风格参数(覆盖?: 可选风格参数配置): 风格参
       ...覆盖.韵律,
       ...(覆盖.韵律?.典型句长区间 !== undefined ? { 典型句长区间: [...覆盖.韵律.典型句长区间] } : {}),
     },
+    ...(覆盖.风格例句 !== undefined ? { 风格例句: [...覆盖.风格例句] } : {}),
   })
 }
 

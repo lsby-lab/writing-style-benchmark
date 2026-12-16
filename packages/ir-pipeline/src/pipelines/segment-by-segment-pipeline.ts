@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { 正文候选 } from '../model/ir/body-candidate.js'
 import { IR流水线基类, type IR写作输入, type 流水线运行状态 } from '../model/pipeline/pipeline-base.js'
 import { 编译IR渲染清单, 编译单片段渲染清单 } from '../model/pipeline/render-manifest.js'
+import { 编译渲染例句提示 } from '../model/pipeline/style-exemplars.js'
 
 let 首段结构Schema = z.object({
   标题: z
@@ -34,6 +35,7 @@ export class 逐段生成流水线 extends IR流水线基类 {
 
     for (let [索引, 片段] of 片段列表.entries()) {
       let 单段清单 = 编译单片段渲染清单(最终IR, 片段)
+      let 例句提示 = 编译渲染例句提示(状态.风格)
       let 上下文说明 =
         已写片段.length === 0
           ? '这是全文第一段，请同时拟定单行标题并写出本段正文。'
@@ -43,6 +45,7 @@ export class 逐段生成流水线 extends IR流水线基类 {
         `原始任务：${状态.提示任务}`,
         上下文说明,
         单段清单,
+        ...(例句提示 !== '' ? [例句提示] : []),
       ].join('\n')
 
       if (索引 === 0) {

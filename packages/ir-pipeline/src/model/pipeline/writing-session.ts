@@ -6,6 +6,7 @@ import type { 模型调用器 } from '../theories/theory-types.js'
 import { 推断题目类型, 构建完整IR, 构造基础IR, type 题目类型 } from './ir-planner.js'
 import { 构造全篇正文提示 } from './pipeline-base.js'
 import { 编译IR渲染清单 } from './render-manifest.js'
+import { 编译渲染例句提示 } from './style-exemplars.js'
 
 export type 步骤说明书 = Readonly<{ 步骤: string; 系统提示: string; 用户提示: string; jsonSchema: unknown }>
 
@@ -107,10 +108,11 @@ export class IR写作会话 {
     let 最终IR = await 构建完整IR({ 基础ir, 风格: this.风格, 模型 })
 
     let 渲染清单 = 编译IR渲染清单(最终IR)
+    let 例句提示 = 编译渲染例句提示(this.风格)
     let 候选 = await 模型.调用JSON(
       '整篇正文直出',
       '你是受限表层写作者，依据固定内容与话语计划完成自然的中文作品。',
-      构造全篇正文提示(渲染清单, this.写作任务, this.风格),
+      构造全篇正文提示(渲染清单, this.写作任务, this.风格, 例句提示),
       正文结构Schema.transform((结构) => new 正文候选({ 结构, 话语: 最终IR.话语, 题目类型: this.题目类型 })),
     )
     this.最终正文 = 候选.获得正文()

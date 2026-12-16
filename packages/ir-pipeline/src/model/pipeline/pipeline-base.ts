@@ -99,13 +99,14 @@ function 构造重试提示(错误: unknown, 错误信息: string, 当前草稿:
 }
 
 /** 构造全篇正文直出阶段的用户提示词，供流水线与反向委托会话共用。 */
-export function 构造全篇正文提示(清单: string, 任务: string, 风格: 风格参数配置): string {
+export function 构造全篇正文提示(清单: string, 任务: string, 风格: 风格参数配置, 例句提示 = ''): string {
   return [
     `目标人设与风格：${JSON.stringify(风格)}`,
     '依照话语片段顺序一次写完整篇，各片段独立返回对应正文，标题独占单行。每个片段的「正文」保持自然连贯排版，不要逐句机械换行（仅在需要小标题、列表或代码块时换行）。短回望须表达转换，写完后回到主参照。',
     '维持每次提及的参与者、处所、否定和假设，区分正在等待、预期发生和已经发生。措辞、断句和比喻可自由展开，实际发生或完成须有内容依据。',
     `原始任务：${任务}`,
     清单,
+    ...(例句提示 !== '' ? [例句提示] : []),
     `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(正文结构Schema))}`,
   ].join('\n')
 }
@@ -273,8 +274,8 @@ export abstract class IR流水线基类 {
     throw 最后错误 instanceof Error ? 最后错误 : new Error(String(最后错误))
   }
 
-  protected 构造正文提示(清单: string, 任务: string, 风格: 风格参数配置): string {
-    return 构造全篇正文提示(清单, 任务, 风格)
+  protected 构造正文提示(清单: string, 任务: string, 风格: 风格参数配置, 例句提示 = ''): string {
+    return 构造全篇正文提示(清单, 任务, 风格, 例句提示)
   }
 
   private 初始化运行状态(输入: IR写作输入): 流水线运行状态 {

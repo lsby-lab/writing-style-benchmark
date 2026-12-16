@@ -1,6 +1,7 @@
 import { 正文候选, 正文结构Schema } from '../model/ir/body-candidate.js'
 import { IR流水线基类, type IR写作输入, type 流水线运行状态 } from '../model/pipeline/pipeline-base.js'
 import { 编译IR渲染清单 } from '../model/pipeline/render-manifest.js'
+import { 编译渲染例句提示 } from '../model/pipeline/style-exemplars.js'
 
 /**
  * 整篇直出流水线：
@@ -17,11 +18,13 @@ export class 整篇直出流水线 extends IR流水线基类 {
     let 渲染清单 = 编译IR渲染清单(最终IR)
     状态.渲染清单 = 渲染清单
 
+    let 例句提示 = 编译渲染例句提示(状态.风格)
+
     let 候选 = await this.调用JSON(
       状态,
       '整篇正文直出',
       '你是受限表层写作者，依据固定内容与话语计划完成自然的中文作品。',
-      this.构造正文提示(渲染清单, 状态.提示任务, 状态.风格),
+      this.构造正文提示(渲染清单, 状态.提示任务, 状态.风格, 例句提示),
       正文结构Schema.transform((结构) => new 正文候选({ 结构, 话语: 最终IR.话语, 题目类型: 状态.题目类型 })),
       { 温度: 0.65, 最多轮次: 1 },
     )
