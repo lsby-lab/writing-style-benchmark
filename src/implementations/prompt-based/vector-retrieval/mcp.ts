@@ -1,4 +1,4 @@
-﻿import { MCP运行入口 } from '../base.js'
+import { MCP运行入口 } from '../../../base/prompt-based.js'
 import { 向量检索实现, 默认向量缓存目录 } from './index.js'
 
 /** 向量MCP入口包含该方案的服务配置，并支持启动参考服务。 */
@@ -16,3 +16,5 @@ export class 向量MCP入口 extends MCP运行入口 {
     )
   }
 }
+
+await new 向量MCP入口().启动()

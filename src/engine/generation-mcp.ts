@@ -1,7 +1,7 @@
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
-import type { 生成实现 } from '../implementations/generative/base.js'
+import type { 生成实现 } from '../base/generative.js'
 import { 写作题目 } from '../questions/question.js'
 import { 加载数据集 } from './data/dataset.js'
 import { 保存MCP基线结果 } from './evaluation/baseline.js'

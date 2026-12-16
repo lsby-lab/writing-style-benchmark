@@ -1,4 +1,4 @@
-﻿import { 参考实现 } from '../base.js'
+﻿import { 参考实现 } from '../../../base/prompt-based.js'
 
 /**
  * Question Only（无参考基线方案）

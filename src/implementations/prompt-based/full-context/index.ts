@@ -1,4 +1,4 @@
-﻿import { 参考实现, type 参考输入 } from '../base.js'
+﻿import { 参考实现, type 参考输入 } from '../../../base/prompt-based.js'
 
 /**
  * Full Context（全文参考方案）

@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { 构造参考文本 } from '../../implementations/base.js'
+import { 构造参考文本 } from '../../base/implementation.js'
 import type { 作者姓名 } from '../data/authors.js'
 import { 加载数据集, type 作者资料, type 题目数据 } from '../data/dataset.js'
 import { 检查API配置, type API配置, type 模型消息 } from '../execution/model.js'

@@ -2,8 +2,8 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
+import { 参考实现, type 参考输入 } from '../../../base/prompt-based.js'
 import { 检查API配置 } from '../../../engine/execution/model.js'
-import { 参考实现, type 参考输入 } from '../base.js'
 import { 切分句子, type 句子片段 } from '../sentence.js'
 
 let 非空字符串 = z.string().trim().min(1)

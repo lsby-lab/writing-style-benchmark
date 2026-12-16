@@ -3,7 +3,7 @@ import { 心理学文风透镜, type 心理学文风样本快照 } from '@lsby/l
 import { 语义学透镜, type 语义篇章 } from '@lsby/lens-box-semantics-lens'
 import OpenAI from 'openai'
 import { z } from 'zod'
-import { 参考实现, type 参考输入 } from '../base.js'
+import { 参考实现, type 参考输入 } from '../../../base/prompt-based.js'
 import { 随机抽句实现, type 随机抽句配置 } from '../random-sentences/index.js'
 
 export type 随机抽句AI透镜模型配置 = {

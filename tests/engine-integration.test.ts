@@ -6,8 +6,17 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { z } from 'zod'
-import { 仿写评分器, 作者, 全文实现, 写作题目, 参考实现, 测试引擎, type 参考输入 } from '../src/engine/index.js'
-import { 构造参考文本 } from '../src/implementations/base.js'
+import { 构造参考文本 } from '../src/base/implementation.js'
+import { 仿写评分器, 作者, 写作题目, 参考实现, 测试引擎, type 参考输入 } from '../src/engine/index.js'
+
+class 测试参考实现 extends 参考实现 {
+  public readonly 名称 = 'test-reference'
+  public readonly 说明 = '测试用参考实现'
+
+  public 获取参考文本(输入: 参考输入): string {
+    return 输入.作者.文章.map((文章) => `${文章.标题}\n${文章.正文}`).join('\n\n')
+  }
+}
 
 class 异步参考实现 extends 参考实现 {
   public readonly 名称 = 'async-reference'
@@ -69,7 +78,7 @@ await test('API 顺序作答评分并直接生成独立基线，两份 API 配�
       最少字数: 1,
       最多字数: 30,
     })
-    let 通用配置 = { 题目: 题, 作者: 作者.朱光潜, 实现: new 全文实现(), 基线目录: 目录 }
+    let 通用配置 = { 题目: 题, 作者: 作者.朱光潜, 实现: new 测试参考实现(), 基线目录: 目录 }
     let 有效API = { 地址: `${端点}/writer`, 模型: 'writer', 密钥: '' }
     assert.throws(
       () =>
@@ -213,7 +222,7 @@ await test('API 顺序作答评分并直接生成独立基线，两份 API 配�
     let 失败引擎 = new 测试引擎({
       题目: 题,
       作者: 作者.朱光潜,
-      实现: new 全文实现(),
+      实现: new 测试参考实现(),
       基线目录: 失败目录,
       答题API: { 地址: `${端点}/writer`, 模型: 'writer', 密钥: '' },
       评分器: new 仿写评分器({ 作者: 作者.朱光潜, api配置: { 地址: `${端点}/judge`, 模型: 'judge', 密钥: '' } }),

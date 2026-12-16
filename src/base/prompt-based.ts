@@ -1,7 +1,7 @@
-import type { 引擎配置 } from '../../engine/engine.js'
-import { 参测实现, type 参考输入 } from '../base.js'
+import type { 引擎配置 } from '../engine/engine.js'
+import { 参测实现, type 参考输入 } from './implementation.js'
 
-export { 构造参考文本, type 参考输入 } from '../base.js'
+export { 构造参考文本, type 参考输入 } from './implementation.js'
 
 /** 提示词方案提供参考文本，模型消息由调用方组织。 */
 export abstract class 参考实现 extends 参测实现 {
@@ -16,7 +16,7 @@ export abstract class 基准运行入口 {
   protected constructor(private readonly 配置: 引擎配置) {}
 
   public async 运行(): Promise<void> {
-    let { 测试引擎 } = await import('../../engine/engine.js')
+    let { 测试引擎 } = await import('../engine/engine.js')
     let 引擎 = new 测试引擎(this.配置)
     console.log(await 引擎.运行())
   }
@@ -31,7 +31,7 @@ export abstract class MCP运行入口 {
 
   public async 启动(): Promise<void> {
     let [{ 创建参考服务 }, { serveStdio }] = await Promise.all([
-      import('../../engine/mcp.js'),
+      import('../engine/mcp.js'),
       import('@modelcontextprotocol/server/stdio'),
     ])
     let 服务 = await 创建参考服务([this.实现])

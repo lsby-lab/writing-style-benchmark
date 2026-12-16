@@ -1,5 +1,5 @@
-import type { 生成引擎配置 } from '../../engine/generation-engine.js'
-import { 参测实现, type 生成输入 } from '../base.js'
+import type { 生成引擎配置 } from '../engine/generation-engine.js'
+import { 参测实现, type 生成输入 } from './implementation.js'
 
 export type { 生成输入 }
 
@@ -16,7 +16,7 @@ export abstract class 生成运行入口 {
   protected constructor(private readonly 配置: 生成引擎配置) {}
 
   public async 运行(): Promise<void> {
-    let { 生成测试引擎 } = await import('../../engine/generation-engine.js')
+    let { 生成测试引擎 } = await import('../engine/generation-engine.js')
     let 引擎 = new 生成测试引擎(this.配置)
     console.log(await 引擎.运行())
   }
@@ -31,7 +31,7 @@ export abstract class 生成MCP入口 {
 
   public async 启动(): Promise<void> {
     let [{ 创建生成服务 }, { serveStdio }] = await Promise.all([
-      import('../../engine/generation-mcp.js'),
+      import('../engine/generation-mcp.js'),
       import('@modelcontextprotocol/server/stdio'),
     ])
     let 服务 = await 创建生成服务([this.实现])

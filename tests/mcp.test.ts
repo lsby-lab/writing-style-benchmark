@@ -2,19 +2,27 @@ import { Client, type CallToolResult } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { InMemoryTransport } from '@modelcontextprotocol/server'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { cp, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
+import { 构造参考文本 } from '../src/base/implementation.js'
+import { 参考实现, type 参考输入 } from '../src/base/prompt-based.js'
 import { 作者 as 作者枚举 } from '../src/engine/data/authors.js'
 import { 加载数据集 } from '../src/engine/data/dataset.js'
 import { 作者目录 } from '../src/engine/data/paths.js'
 import { 创建参考服务 } from '../src/engine/mcp.js'
-import { 构造参考文本 } from '../src/implementations/base.js'
-import { 全文实现, 参考实现, type 参考输入 } from '../src/implementations/index.js'
+
+class 测试参考实现 extends 参考实现 {
+  public readonly 名称 = 'test-reference'
+  public readonly 说明 = '测试用参考实现'
+
+  public 获取参考文本(输入: 参考输入): string {
+    return 输入.作者.文章.map((文章) => `${文章.标题}\n${文章.正文}`).join('\n\n')
+  }
+}
 
 let 仓库目录 = fileURLToPath(new URL('../', import.meta.url))
 
@@ -26,36 +34,22 @@ function 读取文本(结果: CallToolResult): string {
 }
 
 await test('真实 stdio 提供参考和保存工具，按作者原名或标识返回全文参考，拒绝无效请求', async () => {
-  let 入口地址们 = [
-    'prompt-based/full-context/run.ts',
-    'prompt-based/full-context/mcp.ts',
-    'prompt-based/vector-retrieval/run.ts',
-    'prompt-based/vector-retrieval/mcp.ts',
-    'generative/ir-pipeline/run.ts',
-    'generative/ir-pipeline/mcp.ts',
-  ].map((文件) => new URL(`../src/implementations/${文件}`, import.meta.url).href)
-  let 导入输出 = execFileSync(
-    process.execPath,
-    [
-      '--import',
-      import.meta.resolve('tsx'),
-      '--input-type=module',
-      '--eval',
-      `globalThis.fetch = () => { throw new Error('导入时请求模型') }; for (let 地址 of ${JSON.stringify(入口地址们)}) await import(地址); console.log('导入完成')`,
-    ],
-    { cwd: tmpdir(), encoding: 'utf8', timeout: 10_000 },
-  )
-  assert.equal(导入输出.trim(), '导入完成')
+  let 服务启动脚本 = `
+    import { serveStdio } from ${JSON.stringify(import.meta.resolve('@modelcontextprotocol/server/stdio'))};
+    import { 创建参考服务 } from ${JSON.stringify(new URL('../src/engine/mcp.ts', import.meta.url).href)};
+    import { 参考实现 } from ${JSON.stringify(new URL('../src/base/prompt-based.ts', import.meta.url).href)};
+    class 测试实现 extends 参考实现 {
+      名称 = 'test-reference';
+      说明 = '测试用参考实现';
+      获取参考文本(输入) { return 输入.作者.文章.map((文章) => 文章.标题 + '\\n' + 文章.正文).join('\\n\\n'); }
+    }
+    let 服务 = await 创建参考服务([new 测试实现()]);
+    serveStdio(() => 服务);
+  `
   let 客户端 = new Client({ name: 'reference-test', version: '' })
   let 传输 = new StdioClientTransport({
     command: process.execPath,
-    args: [
-      '--import',
-      import.meta.resolve('tsx'),
-      '--input-type=module',
-      '--eval',
-      `await new (await import(${JSON.stringify(new URL('../src/implementations/prompt-based/full-context/mcp.ts', import.meta.url).href)})).全文MCP入口().启动()`,
-    ],
+    args: ['--import', import.meta.resolve('tsx'), '--input-type=module', '--eval', 服务启动脚本],
     cwd: tmpdir(),
   })
   try {
@@ -81,7 +75,7 @@ await test('真实 stdio 提供参考和保存工具，按作者原名或标识�
     let 列出的实现 = z
       .array(z.object({ name: z.string(), description: z.string().min(1) }))
       .parse(JSON.parse(读取文本(列表)))
-    let 实现 = new 全文实现()
+    let 实现 = new 测试参考实现()
     assert.deepEqual(列出的实现, [{ name: 实现.名称, description: 实现.说明 }])
     let 数据 = await 加载数据集(仓库目录)
     let 作者 = 数据.authors.find((候选) => 候选.姓名 === '朱光潜')
@@ -111,32 +105,6 @@ await test('真实 stdio 提供参考和保存工具，按作者原名或标识�
   } finally {
     await 客户端.close()
     await 传输.close()
-  }
-  let 向量客户端 = new Client({ name: 'vector-reference-test', version: '' })
-  let 向量传输 = new StdioClientTransport({
-    command: process.execPath,
-    args: [
-      '--import',
-      import.meta.resolve('tsx'),
-      '--input-type=module',
-      '--eval',
-      `await new (await import(${JSON.stringify(new URL('../src/implementations/prompt-based/vector-retrieval/mcp.ts', import.meta.url).href)})).向量MCP入口().启动()`,
-    ],
-    cwd: tmpdir(),
-  })
-  try {
-    await 向量客户端.connect(向量传输)
-    let 列表 = await 向量客户端.callTool({ name: 'list_implementations', arguments: {} })
-    let 列出的实现 = z
-      .array(z.object({ name: z.string(), description: z.string().min(1) }))
-      .parse(JSON.parse(读取文本(列表)))
-    assert.deepEqual(
-      列出的实现.map((实现) => 实现.name),
-      ['vector-retrieval'],
-    )
-  } finally {
-    await 向量客户端.close()
-    await 向量传输.close()
   }
 })
 

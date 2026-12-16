@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { 生成实现 } from '../implementations/generative/base.js'
+import type { 生成实现 } from '../base/generative.js'
 import type { 写作题目 } from '../questions/question.js'
 import { 加载数据集 } from './data/dataset.js'
 import { 保存结果, type 基线记录 } from './evaluation/baseline.js'

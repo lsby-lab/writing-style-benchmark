@@ -1,5 +1,5 @@
+import type { 参考输入 } from '../base/implementation.js'
 import type { 作者资料, 题目数据 } from '../engine/data/dataset.js'
-import type { 参考输入 } from '../implementations/base.js'
 
 export type 题目参数 = {
   编号: string

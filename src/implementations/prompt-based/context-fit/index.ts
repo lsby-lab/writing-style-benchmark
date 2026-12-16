@@ -1,4 +1,4 @@
-﻿import { 参考实现 } from '../base.js'
+﻿import { 参考实现 } from '../../../base/prompt-based.js'
 
 /**
  * Context Fit（场景适配实验方案）

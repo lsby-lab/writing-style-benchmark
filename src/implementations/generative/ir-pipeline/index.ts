@@ -2,7 +2,7 @@ import { 语言形式生成目标, 语言形式透镜, type 语言形式契合�
 import { jsonrepair } from 'jsonrepair'
 import OpenAI from 'openai'
 import type { z } from 'zod'
-import { 生成实现, type 生成输入 } from '../base.js'
+import { 生成实现, type 生成输入 } from '../../../base/generative.js'
 import {
   批量语用决策Schema,
   脱敏流水线配置,

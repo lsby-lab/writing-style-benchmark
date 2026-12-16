@@ -1,5 +1,5 @@
+import { 生成MCP入口 } from '../../../base/generative.js'
 import { 获得环境配置 } from '../../../engine/env/env.js'
-import { 生成MCP入口 } from '../base.js'
 import { IR流水线实现 } from './index.js'
 
 /** IR流水线MCP入口包含该方案的服务与风格配置，并支持启动生成服务。 */
@@ -28,3 +28,5 @@ export class IR流水线MCP入口 extends 生成MCP入口 {
     )
   }
 }
+
+await new IR流水线MCP入口().启动()

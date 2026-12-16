@@ -1,8 +1,8 @@
-﻿import { 作者 } from '../../../engine/data/authors.js'
+import { 基准运行入口 } from '../../../base/prompt-based.js'
+import { 作者 } from '../../../engine/data/authors.js'
 import { 获得环境配置 } from '../../../engine/env/env.js'
 import { 仿写评分器 } from '../../../engine/evaluation/reference-scoring.js'
 import 题目_等待 from '../../../questions/article/W01.js'
-import { 基准运行入口 } from '../base.js'
 import { 纯题目实现 } from './index.js'
 
 /** 纯题目运行入口包含该方案的基准配置，并支持执行完整基准。 */
@@ -35,3 +35,5 @@ export class 纯题目运行入口 extends 基准运行入口 {
     })
   }
 }
+
+await new 纯题目运行入口().运行()

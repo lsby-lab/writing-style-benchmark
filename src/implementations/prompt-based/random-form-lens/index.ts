@@ -1,5 +1,5 @@
 ﻿import { 语言形式透镜, type 形式频率表, type 语言形式篇章快照 } from '@lsby/lens-box-language-form-lens'
-import { 参考实现, type 参考输入 } from '../base.js'
+import { 参考实现, type 参考输入 } from '../../../base/prompt-based.js'
 import { 随机抽句实现, type 随机抽句配置 } from '../random-sentences/index.js'
 
 export type 随机抽句形式透镜配置 = 随机抽句配置

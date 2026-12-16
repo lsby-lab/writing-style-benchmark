@@ -1,6 +1,6 @@
 ﻿import { randomInt } from 'node:crypto'
 import { z } from 'zod'
-import { 参考实现, type 参考输入 } from '../base.js'
+import { 参考实现, type 参考输入 } from '../../../base/prompt-based.js'
 import { 切分句子 } from '../sentence.js'
 
 export type 随机抽句配置 = { 抽取数量: number; 随机种子?: number | undefined }

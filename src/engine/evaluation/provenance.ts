@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { z } from 'zod'
-import type { 参测实现 } from '../../implementations/base.js'
+import type { 参测实现 } from '../../base/implementation.js'
 import type { 数据集 } from '../data/dataset.js'
 
 let 执行文件 = promisify(execFile)

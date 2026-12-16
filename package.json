@@ -14,9 +14,7 @@
     "format:check": "prettier --check \"src/**/*.ts\" \"scripts/**/*.ts\" \"tests/**/*.ts\" \"docs/**/*.md\" README.md AGENTS.md package.json eslint.config.mjs .prettierrc --ignore-unknown --no-error-on-unmatched-pattern",
     "lint": "eslint src scripts tests --no-error-on-unmatched-pattern",
     "lint:fix": "eslint src scripts tests --fix --no-error-on-unmatched-pattern",
-    "mcp": "tsx src/mcp.ts",
     "prepare": "husky",
-    "start": "tsx src/run.ts",
     "test": "tsx --test tests/*.test.ts",
     "tidy:all": "pnpm lint:fix && pnpm format && pnpm check:all"
   },
