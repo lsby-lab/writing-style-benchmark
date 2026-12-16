@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { 内容模型 } from '../ir/content-model.js'
 import type { 命题提及, 话语计划 } from '../ir/discourse-plan.js'
 import type { 交际语境, 礼貌策略注解, 言语行为注解 } from '../ir/ir.js'
-import type { 风格参数配置 } from '../runtime/config.js'
+import type { 人设参数配置 } from '../runtime/config.js'
 import { 语言学理论, type 模型调用器 } from './theory-types.js'
 
 export type 言语行为类型 = 言语行为注解['行为']
@@ -12,9 +12,18 @@ export type 言语行为理论输入 = Readonly<{
   话语: 话语计划
   礼貌策略: ReadonlyMap<命题提及, 礼貌策略注解>
 }>
-export type 言语行为理论配置 = Readonly<{ 风格: 风格参数配置; 模型: 模型调用器 }>
+export type 言语行为理论配置 = Readonly<{ 人设: 人设参数配置; 模型: 模型调用器; 参数?: 言语行为理论参数 | undefined }>
 export type 言语行为理论产出 = Readonly<{ 言语行为: ReadonlyMap<命题提及, 言语行为注解> }>
 export type 言语行为决策项 = Readonly<{ 提及: 命题提及; 言语行为: 言语行为类型; 情绪强度: number }>
+
+export let 言语行为理论参数Schema = z
+  .object({
+    语力偏好: z.enum(['陈述为主', '夹叙夹议反问', '情绪外放感叹']).optional().describe('整体偏好的以言行事语力倾向'),
+    情绪波动幅度: z.enum(['克制平稳', '适中起伏', '强烈鲜明']).optional().describe('语力强度的起伏幅度'),
+  })
+  .strict()
+
+export type 言语行为理论参数 = z.infer<typeof 言语行为理论参数Schema>
 
 let 言语行为决策Schema = z
   .object({
@@ -34,10 +43,11 @@ let 言语行为决策Schema = z
 
 /**
  * 言语行为理论用于确定每次命题提及的以言行事之力（断言、质问、祈使、感叹或反讽）。
- * 它内部封装了目标风格参数、模型调用器以及语力强度区间约束。
+ * 它内部封装了人设参数、语力偏好与情绪波动参数、模型调用器以及语力强度区间约束。
  * 对外能够结合上游礼貌策略与交际语境，产出完整且合法的言语行为注解表。
  */
 export class 言语行为理论 extends 语言学理论<言语行为理论输入, 言语行为理论产出> {
+  public static readonly 参数Schema = 言语行为理论参数Schema
   /** 依据结构化决策构造言语行为映射，严格校验区间 [0, 1] 与提及完整性。 */
   public static 从决策构造表(话语: 话语计划, 决策列表: readonly 言语行为决策项[]): ReadonlyMap<命题提及, 言语行为注解> {
     let 行为表 = new Map<命题提及, 言语行为注解>()
@@ -68,19 +78,22 @@ export class 言语行为理论 extends 语言学理论<言语行为理论输入
     }
   }
   public readonly 名称 = '言语行为理论'
-  private readonly 风格: 风格参数配置
+  private readonly 人设: 人设参数配置
+  private readonly 参数: 言语行为理论参数
   private readonly 模型: 模型调用器
 
   public constructor(配置: 言语行为理论配置) {
     super()
-    this.风格 = 配置.风格
+    this.人设 = 配置.人设
+    this.参数 = 言语行为理论参数Schema.parse(配置.参数 ?? {})
     this.模型 = 配置.模型
   }
 
   public async 应用(ir: 言语行为理论输入): Promise<言语行为理论产出> {
     let 礼貌摘要 = ir.话语.获得提及列表().map((提及) => ({ 提及key: 提及.key, 礼貌策略: ir.礼貌策略.get(提及) }))
     let 提示 = [
-      `目标风格：${JSON.stringify(this.风格)}`,
+      `说话人人设：${JSON.stringify(this.人设)}`,
+      `言语行为参数：${JSON.stringify(this.参数)}`,
       `交际语境：${JSON.stringify(ir.语境)}`,
       `内容：${JSON.stringify(ir.内容.导出快照())}`,
       `话语计划：${JSON.stringify(ir.话语.导出快照())}`,

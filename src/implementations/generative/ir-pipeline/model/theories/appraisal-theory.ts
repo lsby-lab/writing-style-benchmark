@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { 内容模型 } from '../ir/content-model.js'
 import type { 命题提及, 话语计划 } from '../ir/discourse-plan.js'
 import type { 交际语境, 礼貌策略注解, 言语行为注解, 评价策略注解 } from '../ir/ir.js'
-import type { 风格参数配置 } from '../runtime/config.js'
+import type { 人设参数配置 } from '../runtime/config.js'
 import { 语言学理论, type 模型调用器 } from './theory-types.js'
 
 export type 评价理论输入 = Readonly<{
@@ -12,7 +12,7 @@ export type 评价理论输入 = Readonly<{
   礼貌策略: ReadonlyMap<命题提及, 礼貌策略注解>
   言语行为: ReadonlyMap<命题提及, 言语行为注解>
 }>
-export type 评价理论配置 = Readonly<{ 风格: 风格参数配置; 模型: 模型调用器 }>
+export type 评价理论配置 = Readonly<{ 人设: 人设参数配置; 模型: 模型调用器; 参数?: 评价理论参数 | undefined }>
 export type 评价理论产出 = Readonly<{ 评价策略: ReadonlyMap<命题提及, 评价策略注解> }>
 export type 评价策略决策项 = Readonly<{
   提及: 命题提及
@@ -22,6 +22,22 @@ export type 评价策略决策项 = Readonly<{
   修饰方式: 评价策略注解['修饰方式']
   目标修饰词: string | null
 }>
+
+export let 评价理论参数Schema = z
+  .object({
+    默认介入倾向: z
+      .enum(['独白断言', '留白试探', '自我改口', '混合切换'])
+      .optional()
+      .describe('默认的对话介入立场倾向'),
+    修饰克制度: z
+      .enum(['极简白描', '动词内化为主', '允许感官修饰'])
+      .optional()
+      .describe('修饰语与形容词使用的克制程度'),
+    评价密度: z.enum(['低', '中', '高']).optional().describe('主观情感/评判在文中出现的整体密度'),
+  })
+  .strict()
+
+export type 评价理论参数 = z.infer<typeof 评价理论参数Schema>
 
 let 评价决策Schema = z
   .object({
@@ -45,10 +61,11 @@ let 评价决策Schema = z
 /**
  * 评价与级差理论基于 Martin & White (2005) 评价理论与 Hovy (1988) 方式词化策略，
  * 用于调控命题表达中的态度类型、介入立场、级差力度与修饰方式。
- * 它内部封装了目标风格参数与模型调用器。
+ * 它内部封装了人设参数、介入与修饰克制度参数以及模型调用器。
  * 对外能够结合礼貌策略与言语行为产出经过修饰一致性校验的评价策略映射。
  */
 export class 评价与级差理论 extends 语言学理论<评价理论输入, 评价理论产出> {
+  public static readonly 参数Schema = 评价理论参数Schema
   /**
    * 依据结构化决策构造评价策略映射，严格守住修饰方式与目标修饰词的一致性：
    * 1. 零修饰白描或动词内化方式下不得附带额外目标修饰词；
@@ -81,12 +98,14 @@ export class 评价与级差理论 extends 语言学理论<评价理论输入, �
     return 策略表
   }
   public readonly 名称 = '评价与级差理论'
-  private readonly 风格: 风格参数配置
+  private readonly 人设: 人设参数配置
+  private readonly 参数: 评价理论参数
   private readonly 模型: 模型调用器
 
   public constructor(配置: 评价理论配置) {
     super()
-    this.风格 = 配置.风格
+    this.人设 = 配置.人设
+    this.参数 = 评价理论参数Schema.parse(配置.参数 ?? {})
     this.模型 = 配置.模型
   }
 
@@ -95,7 +114,8 @@ export class 评价与级差理论 extends 语言学理论<评价理论输入, �
       .获得提及列表()
       .map((提及) => ({ 提及key: 提及.key, 礼貌策略: ir.礼貌策略.get(提及), 言语行为: ir.言语行为.get(提及) }))
     let 提示 = [
-      `目标风格：${JSON.stringify(this.风格)}`,
+      `说话人人设：${JSON.stringify(this.人设)}`,
+      `评价与级差参数：${JSON.stringify(this.参数)}`,
       `交际语境：${JSON.stringify(ir.语境)}`,
       `内容：${JSON.stringify(ir.内容.导出快照())}`,
       `话语计划：${JSON.stringify(ir.话语.导出快照())}`,

@@ -3,21 +3,7 @@ import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { IR写作会话, type 会话推进结果 } from './model/pipeline/writing-session.js'
-
-let 风格输入Schema = z
-  .object({
-    角色名称: z.string().trim().min(1).optional(),
-    句长倾向: z.enum(['极短碎句', '短句为主', '长短交错', '绵密长句']).optional(),
-    停顿节奏倾向: z.enum(['高频逗号急促', '短促句号利落', '反问感叹多', '波澜不惊']).optional(),
-    虚词密度倾向: z.enum(['极低', '偏低', '适中', '偏高']).optional(),
-    典型句长区间: z.tuple([z.number().int().positive(), z.number().int().positive()]).optional(),
-    偏好结尾标点: z.enum(['。', '.', '？', '！', '……', '']).optional(),
-    心理与姿态描述: z.string().trim().min(1).optional(),
-    权力差: z.number().optional(),
-    社交距离: z.number().optional(),
-    听话人称呼: z.string().trim().min(1).optional(),
-  })
-  .strict()
+import { 可选风格参数Schema } from './model/runtime/config.js'
 
 function 格式化工具结果(结果: 会话推进结果): CallToolResult {
   let 文本 =
@@ -61,12 +47,12 @@ export class 反向委托IR写作MCP服务 {
       'ir_start',
       {
         description:
-          '启动受控写作会话（工作流：调用 ir_start -> 按返回的说明书与 jsonSchema 推理并反复调用 ir_submit 提交 -> 直到 status 为 completed 输出 text）。当用户提到人设、语气、句长或视角要求时，请一并映射填入 style 参数。',
+          '启动受控写作会话（工作流：调用 ir_start -> 按返回的说明书与 jsonSchema 推理并反复调用 ir_submit 提交 -> 直到 status 为 completed 输出 text）。当用户提到人设、语气、句长、修饰克制度、叙事视角或用词风格要求时，请一并映射填入 style 参数（由各理论独立参数自动拼装）。',
         inputSchema: z.strictObject({
           task: z.string().trim().min(1).describe('用户的完整写作任务描述（含题材、要求与字数等）'),
-          style: 风格输入Schema
+          style: 可选风格参数Schema
             .optional()
-            .describe('从用户自然语言中提取的风格参数（如角色名称、句长倾向、心理与姿态描述等，未提及字段可省略）'),
+            .describe('从用户自然语言中提取的风格参数，各理论字段均为可选，未提及字段可省略'),
         }),
       },
       async ({ task, style }): Promise<CallToolResult> => {

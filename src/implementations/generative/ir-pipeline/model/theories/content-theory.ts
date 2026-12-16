@@ -4,21 +4,33 @@ import { 内容传输Schema } from '../ir/content-schema.js'
 import { 语言学理论, type 模型调用器 } from './theory-types.js'
 
 export type 内容理论输入 = Readonly<{ 提示任务: string }>
-export type 内容理论配置 = Readonly<{ 模型: 模型调用器 }>
+export type 内容理论配置 = Readonly<{ 模型: 模型调用器; 参数?: 内容理论参数 | undefined }>
 export type 内容理论产出 = Readonly<{ 内容: 内容模型 }>
+
+export let 内容理论参数Schema = z
+  .object({
+    事件颗粒度: z.enum(['宏观概括', '均衡叙事', '微观细致']).optional().describe('事件拆解的细密程度'),
+    允许现场闲笔: z.boolean().optional().describe('是否允许包含不参与主线因果的现场感官细节'),
+  })
+  .strict()
+
+export type 内容理论参数 = z.infer<typeof 内容理论参数Schema>
 
 /**
  * 内容构建理论负责将写作任务转化为独立于讲述顺序的形式语义内容模型。
- * 它封装了模型调用能力、内容规划协议与领域提示词构造规则。
+ * 它封装了模型调用能力、事件颗粒度与闲笔参数、内容规划协议与领域提示词构造规则。
  * 对外能够依据基础中间表示中的任务描述生成并校验实体、事件、命题与时间拓扑。
  */
 export class 内容构建理论 extends 语言学理论<内容理论输入, 内容理论产出> {
+  public static readonly 参数Schema = 内容理论参数Schema
   public readonly 名称 = '内容构建理论'
   private readonly 模型: 模型调用器
+  private readonly 参数: 内容理论参数
 
   public constructor(配置: 内容理论配置) {
     super()
     this.模型 = 配置.模型
+    this.参数 = 内容理论参数Schema.parse(配置.参数 ?? {})
   }
 
   public async 应用(ir: 内容理论输入): Promise<内容理论产出> {
@@ -34,6 +46,7 @@ export class 内容构建理论 extends 语言学理论<内容理论输入, 内�
   private 构造提示(任务: string): string {
     return [
       `写作任务：${任务}`,
+      `内容构建参数：${JSON.stringify(this.参数)}`,
       '先构思完整的事件发展与具体内容，再拆解命题。命题列表是内容集合，讲述顺序将在话语计划中单独安排。',
       '实体、时间范围、事件和命题各自使用唯一 key。每个原子事件只保存一份核心发生（谓词和参与者论元），事件断言命题引用事件，不再重复填写事实。不同动作分别建事件，通过先后关系连接；复提继续引用原事件。',
       '核心发生必须完整表达所需人物、动作和处所，渲染只依据结构化事实展开。谓词填写正向动作，否定、可能、必然单独放入命题算子，避免在谓词与算子中重复否定。',

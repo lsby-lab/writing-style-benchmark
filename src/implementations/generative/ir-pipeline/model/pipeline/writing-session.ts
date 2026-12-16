@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { 正文候选, 正文结构Schema } from '../ir/body-candidate.js'
 import { 叠加IR, type 基础IR, type 完整IR } from '../ir/ir.js'
 import { 规划错误 } from '../ir/plan-errors.js'
-import { 默认风格参数, type 风格参数配置 } from '../runtime/config.js'
+import { 合并风格参数, 提取人设参数, type 可选风格参数配置, type 风格参数配置 } from '../runtime/config.js'
 import { 评价与级差理论 } from '../theories/appraisal-theory.js'
 import { 内容构建理论 } from '../theories/content-theory.js'
 import { 话语组织理论 } from '../theories/discourse-theory.js'
@@ -35,7 +35,7 @@ export class IR写作会话 {
   /** 创建并启动一个新的受控写作会话，推进到首个需要外部智能体决策的步骤。 */
   public static async 启动(输入: {
     写作任务: string
-    风格?: { [K in keyof 风格参数配置]?: 风格参数配置[K] | undefined } | undefined
+    风格?: 可选风格参数配置 | undefined
   }): Promise<{ 会话: IR写作会话; 结果: 会话推进结果 }> {
     let 会话 = new IR写作会话(输入)
     会话.启动后台理论流程()
@@ -51,27 +51,11 @@ export class IR写作会话 {
   private 致命错误: Error | null = null
   private 唤醒等待外部: (() => void) | null = null
 
-  private constructor(输入: {
-    写作任务: string
-    风格?: { [K in keyof 风格参数配置]?: 风格参数配置[K] | undefined } | undefined
-  }) {
+  private constructor(输入: { 写作任务: string; 风格?: 可选风格参数配置 | undefined }) {
     if (输入.写作任务.trim() === '') throw new Error('写作任务不能为空')
     this.会话id = randomUUID()
     this.写作任务 = 输入.写作任务.trim()
-    let 合并风格: 风格参数配置 = { ...默认风格参数 }
-    if (输入.风格 !== undefined) {
-      if (输入.风格.角色名称 !== undefined) 合并风格.角色名称 = 输入.风格.角色名称
-      if (输入.风格.句长倾向 !== undefined) 合并风格.句长倾向 = 输入.风格.句长倾向
-      if (输入.风格.停顿节奏倾向 !== undefined) 合并风格.停顿节奏倾向 = 输入.风格.停顿节奏倾向
-      if (输入.风格.虚词密度倾向 !== undefined) 合并风格.虚词密度倾向 = 输入.风格.虚词密度倾向
-      if (输入.风格.典型句长区间 !== undefined) 合并风格.典型句长区间 = [...输入.风格.典型句长区间]
-      if (输入.风格.偏好结尾标点 !== undefined) 合并风格.偏好结尾标点 = 输入.风格.偏好结尾标点
-      if (输入.风格.心理与姿态描述 !== undefined) 合并风格.心理与姿态描述 = 输入.风格.心理与姿态描述
-      if (输入.风格.权力差 !== undefined) 合并风格.权力差 = 输入.风格.权力差
-      if (输入.风格.社交距离 !== undefined) 合并风格.社交距离 = 输入.风格.社交距离
-      if (输入.风格.听话人称呼 !== undefined) 合并风格.听话人称呼 = 输入.风格.听话人称呼
-    }
-    this.风格 = 合并风格
+    this.风格 = 合并风格参数(输入.风格)
     this.题目类型 = this.写作任务.includes('对话') ? 'dialogue' : 'article'
   }
 
@@ -132,17 +116,20 @@ export class IR写作会话 {
       },
     }
 
-    let ir1 = 叠加IR(ir0, await new 内容构建理论({ 模型 }).应用(ir0))
+    let 人设 = 提取人设参数(this.风格)
+    let ir1 = 叠加IR(ir0, await new 内容构建理论({ 模型, 参数: this.风格.内容 }).应用(ir0))
     let ir2 = 叠加IR(ir1, { 语境: { ...ir1.语境, 语场话题: ir1.内容.获得核心话题() } })
-    let ir3 = 叠加IR(ir2, await new 话语组织理论({ 风格: this.风格, 模型 }).应用(ir2))
-    let ir4 = 叠加IR(ir3, await new 礼貌策略理论({ 风格: this.风格, 模型 }).应用(ir3))
-    let ir5 = 叠加IR(ir4, await new 言语行为理论({ 风格: this.风格, 模型 }).应用(ir4))
-    let ir6 = 叠加IR(ir5, await new 评价与级差理论({ 风格: this.风格, 模型 }).应用(ir5))
-    let ir7 = 叠加IR(ir6, await new 信息裁剪理论({ 风格: this.风格, 模型 }).应用(ir6))
-    let ir8 = 叠加IR(ir7, await new 词汇映射理论({ 风格: this.风格, 模型 }).应用(ir7))
+    let ir3 = 叠加IR(ir2, await new 话语组织理论({ 人设, 模型, 参数: this.风格.话语 }).应用(ir2))
+    let ir4 = 叠加IR(ir3, await new 礼貌策略理论({ 人设, 模型, 参数: this.风格.礼貌 }).应用(ir3))
+    let ir5 = 叠加IR(ir4, await new 言语行为理论({ 人设, 模型, 参数: this.风格.言语行为 }).应用(ir4))
+    let ir6 = 叠加IR(ir5, await new 评价与级差理论({ 人设, 模型, 参数: this.风格.评价 }).应用(ir5))
+    let ir7 = 叠加IR(ir6, await new 信息裁剪理论({ 人设, 模型, 参数: this.风格.裁剪 }).应用(ir6))
+    let ir8 = 叠加IR(ir7, await new 词汇映射理论({ 人设, 模型, 参数: this.风格.词汇 }).应用(ir7))
     let 最终IR: 完整IR = 叠加IR(
       ir8,
-      new 韵律封装理论({ 典型句长区间: this.风格.典型句长区间, 偏好结尾标点: this.风格.偏好结尾标点 }).应用(ir8),
+      new 韵律封装理论({ 典型句长区间: this.风格.韵律.典型句长区间, 偏好结尾标点: this.风格.韵律.偏好结尾标点 }).应用(
+        ir8,
+      ),
     )
 
     let 渲染清单 = 编译IR渲染清单(最终IR)

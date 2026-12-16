@@ -2,26 +2,38 @@ import { z } from 'zod'
 import type { 内容模型 } from '../ir/content-model.js'
 import { 话语计划 } from '../ir/discourse-plan.js'
 import { 话语计划传输Schema } from '../ir/discourse-schema.js'
-import type { 风格参数配置 } from '../runtime/config.js'
+import type { 人设参数配置 } from '../runtime/config.js'
 import { 语言学理论, type 模型调用器 } from './theory-types.js'
 
 export type 话语理论输入 = Readonly<{ 提示任务: string; 内容: 内容模型 }>
-export type 话语理论配置 = Readonly<{ 风格: 风格参数配置; 模型: 模型调用器 }>
+export type 话语理论配置 = Readonly<{ 人设: 人设参数配置; 模型: 模型调用器; 参数?: 话语理论参数 | undefined }>
 export type 话语理论产出 = Readonly<{ 话语: 话语计划 }>
+
+export let 话语理论参数Schema = z
+  .object({
+    叙事推进偏好: z.enum(['线性顺叙', '允许插叙回望', '多视角交织']).optional().describe('时间线与视角切换偏好'),
+    段落合并倾向: z.enum(['紧凑大段', '自然均衡', '短段明快']).optional().describe('片段切分与成段粒度倾向'),
+  })
+  .strict()
+
+export type 话语理论参数 = z.infer<typeof 话语理论参数Schema>
 
 /**
  * 话语组织理论负责在既定内容模型之上编排讲述顺序、片段转场与时间参照视角。
- * 它封装了目标风格参数、模型调用能力与话语规划提示词构造逻辑。
+ * 它封装了人设参数、叙事与分段参数、模型调用能力与话语规划提示词构造逻辑。
  * 对外能够为包含内容模型的中间表示产出经过严格时序与视角校验的话语计划。
  */
 export class 话语组织理论 extends 语言学理论<话语理论输入, 话语理论产出> {
+  public static readonly 参数Schema = 话语理论参数Schema
   public readonly 名称 = '话语组织理论'
-  private readonly 风格: 风格参数配置
+  private readonly 人设: 人设参数配置
+  private readonly 参数: 话语理论参数
   private readonly 模型: 模型调用器
 
   public constructor(配置: 话语理论配置) {
     super()
-    this.风格 = 配置.风格
+    this.人设 = 配置.人设
+    this.参数 = 话语理论参数Schema.parse(配置.参数 ?? {})
     this.模型 = 配置.模型
   }
 
@@ -38,7 +50,8 @@ export class 话语组织理论 extends 语言学理论<话语理论输入, 话�
   private 构造提示(任务: string, 内容: 内容模型): string {
     return [
       `写作任务：${任务}`,
-      `目标风格：${JSON.stringify(this.风格)}`,
+      `说话人人设：${JSON.stringify(this.人设)}`,
+      `话语组织参数：${JSON.stringify(this.参数)}`,
       `已确定内容：${JSON.stringify(内容.导出快照())}`,
       `合法范围内参照事件（包含子范围中的事件）：${JSON.stringify(内容.获得时间范围列表().map((范围) => ({ 时间范围key: 范围.key, 参照事件key列表: 内容.获得范围内事件(范围).map((事件) => 事件.key) })))}`,
       '输出有序的话语片段作为文章的自然段落。同一时间范围与同一场景下的连续事件应合并组织进一个完整的叙事片段中，不要一个动作拆一个片段；仅在时间范围切换、视角转换、回忆/返回或需要独立成段时才新开片段。每段提供时间范围、该范围内的参照事件和视角主体（引用实体key），静态片段参照事件可填 null。',

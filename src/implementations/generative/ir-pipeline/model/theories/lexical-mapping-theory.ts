@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { 内容模型, 话语实体 } from '../ir/content-model.js'
 import type { 命题提及, 话语计划 } from '../ir/discourse-plan.js'
 import type { 交际语境, 信息裁剪注解, 礼貌策略注解, 评价策略注解, 词汇映射注解 } from '../ir/ir.js'
-import type { 风格参数配置 } from '../runtime/config.js'
+import type { 人设参数配置 } from '../runtime/config.js'
 import { 语言学理论, type 模型调用器 } from './theory-types.js'
 
 export type 实体词替换项 = Readonly<{ 原概念: string; 目标词: string }>
@@ -20,8 +20,17 @@ export type 词汇映射理论输入 = Readonly<{
   评价策略: ReadonlyMap<命题提及, 评价策略注解>
   信息裁剪: ReadonlyMap<命题提及, 信息裁剪注解>
 }>
-export type 词汇映射理论配置 = Readonly<{ 风格: 风格参数配置; 模型: 模型调用器 }>
+export type 词汇映射理论配置 = Readonly<{ 人设: 人设参数配置; 模型: 模型调用器; 参数?: 词汇映射理论参数 | undefined }>
 export type 词汇映射理论产出 = Readonly<{ 词汇映射: ReadonlyMap<命题提及, 词汇映射注解> }>
+
+export let 词汇映射理论参数Schema = z
+  .object({
+    语域倾向: z.enum(['口语日常', '平实白话', '书面雅致', '专业冷静']).optional().describe('选词的语域与口语化程度'),
+    虚词密度倾向: z.enum(['极低', '偏低', '适中', '偏高']).optional().describe('虚词与连接词的使用密度'),
+  })
+  .strict()
+
+export type 词汇映射理论参数 = z.infer<typeof 词汇映射理论参数Schema>
 
 let 词汇映射决策Schema = z
   .object({
@@ -43,10 +52,11 @@ let 词汇映射决策Schema = z
 
 /**
  * 词汇映射理论依据语用约束将抽象谓词与概念原型映射为表层词汇。
- * 它内部封装了目标风格参数、模型调用器以及实体指代归属校验规则。
- * 对外能够结合礼貌策略与信息裁剪结果产出不破坏指代链的词汇映射表。
+ * 它内部封装了人设参数、语域与虚词密度参数、模型调用器以及实体指代归属校验规则。
+ * 对外能够结合礼貌策略、评价策略与信息裁剪结果产出不破坏指代链的词汇映射表。
  */
 export class 词汇映射理论 extends 语言学理论<词汇映射理论输入, 词汇映射理论产出> {
+  public static readonly 参数Schema = 词汇映射理论参数Schema
   /** 依据结构化决策构造词汇映射表，批量校验替换实体归属于当前命题且不重复。 */
   public static 从决策构造表(
     内容: 内容模型,
@@ -91,12 +101,14 @@ export class 词汇映射理论 extends 语言学理论<词汇映射理论输入
     return 映射表
   }
   public readonly 名称 = '词汇映射理论'
-  private readonly 风格: 风格参数配置
+  private readonly 人设: 人设参数配置
+  private readonly 参数: 词汇映射理论参数
   private readonly 模型: 模型调用器
 
   public constructor(配置: 词汇映射理论配置) {
     super()
-    this.风格 = 配置.风格
+    this.人设 = 配置.人设
+    this.参数 = 词汇映射理论参数Schema.parse(配置.参数 ?? {})
     this.模型 = 配置.模型
   }
 
@@ -117,7 +129,8 @@ export class 词汇映射理论 extends 语言学理论<词汇映射理论输入
       }
     })
     let 提示 = [
-      `目标风格：${JSON.stringify(this.风格)}`,
+      `说话人人设：${JSON.stringify(this.人设)}`,
+      `词汇映射参数：${JSON.stringify(this.参数)}`,
       `交际语境：${JSON.stringify(ir.语境)}`,
       `内容：${JSON.stringify(ir.内容.导出快照())}`,
       `话语计划：${JSON.stringify(ir.话语.导出快照())}`,

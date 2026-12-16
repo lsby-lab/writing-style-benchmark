@@ -3,7 +3,7 @@ import type { 内容模型, 题元角色 } from '../ir/content-model.js'
 import { 题元角色Schema } from '../ir/content-schema.js'
 import type { 命题提及, 话语计划 } from '../ir/discourse-plan.js'
 import type { 信息裁剪注解, 言语行为注解 } from '../ir/ir.js'
-import type { 风格参数配置 } from '../runtime/config.js'
+import type { 人设参数配置 } from '../runtime/config.js'
 import { 语言学理论, type 模型调用器 } from './theory-types.js'
 
 export type 信息裁剪理论输入 = Readonly<{
@@ -11,7 +11,7 @@ export type 信息裁剪理论输入 = Readonly<{
   话语: 话语计划
   言语行为: ReadonlyMap<命题提及, 言语行为注解>
 }>
-export type 信息裁剪理论配置 = Readonly<{ 风格: 风格参数配置; 模型: 模型调用器 }>
+export type 信息裁剪理论配置 = Readonly<{ 人设: 人设参数配置; 模型: 模型调用器; 参数?: 信息裁剪理论参数 | undefined }>
 export type 信息裁剪理论产出 = Readonly<{ 信息裁剪: ReadonlyMap<命题提及, 信息裁剪注解> }>
 export type 信息裁剪决策项 = Readonly<{
   提及: 命题提及
@@ -19,6 +19,15 @@ export type 信息裁剪决策项 = Readonly<{
   省略题元列表: readonly 题元角色[]
   并入目标提及key: string | null
 }>
+
+export let 信息裁剪理论参数Schema = z
+  .object({
+    省略倾向: z.enum(['尽量保留完整', '适度承前省略', '高度凝练留白']).optional().describe('论元与冗余提及的省略力度'),
+    句法合并倾向: z.enum(['独立成句', '适度合并', '紧凑复合']).optional().describe('同片段内多条提及的句法合并程度'),
+  })
+  .strict()
+
+export type 信息裁剪理论参数 = z.infer<typeof 信息裁剪理论参数Schema>
 
 let 信息裁剪决策Schema = z
   .object({
@@ -39,10 +48,11 @@ let 信息裁剪决策Schema = z
 
 /**
  * 信息裁剪理论依据省力与关联原则决定题元省略与同片段句法合并。
- * 它内部封装了目标风格参数、模型调用器以及命题覆盖、无环合并等核心不变量校验。
+ * 它内部封装了人设参数、省略与合并倾向参数、模型调用器以及命题覆盖、无环合并等核心不变量校验。
  * 对外能够结合上游言语行为约束生成并校验安全的信息裁剪映射表。
  */
 export class 信息裁剪理论 extends 语言学理论<信息裁剪理论输入, 信息裁剪理论产出> {
+  public static readonly 参数Schema = 信息裁剪理论参数Schema
   /**
    * 依据结构化决策构造信息裁剪表，并严格守住两项领域不变量：
    * 1. 省略题元必须属于原命题论元且不重复；
@@ -93,19 +103,22 @@ export class 信息裁剪理论 extends 语言学理论<信息裁剪理论输入
     return 裁剪表
   }
   public readonly 名称 = '信息裁剪理论'
-  private readonly 风格: 风格参数配置
+  private readonly 人设: 人设参数配置
+  private readonly 参数: 信息裁剪理论参数
   private readonly 模型: 模型调用器
 
   public constructor(配置: 信息裁剪理论配置) {
     super()
-    this.风格 = 配置.风格
+    this.人设 = 配置.人设
+    this.参数 = 信息裁剪理论参数Schema.parse(配置.参数 ?? {})
     this.模型 = 配置.模型
   }
 
   public async 应用(ir: 信息裁剪理论输入): Promise<信息裁剪理论产出> {
     let 语力摘要 = ir.话语.获得提及列表().map((提及) => ({ 提及key: 提及.key, 言语行为: ir.言语行为.get(提及) }))
     let 提示 = [
-      `目标风格：${JSON.stringify(this.风格)}`,
+      `说话人人设：${JSON.stringify(this.人设)}`,
+      `信息裁剪参数：${JSON.stringify(this.参数)}`,
       `内容：${JSON.stringify(ir.内容.导出快照())}`,
       `话语计划：${JSON.stringify(ir.话语.导出快照())}`,
       `上游言语行为约束：${JSON.stringify(语力摘要)}`,
