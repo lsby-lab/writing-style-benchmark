@@ -19,19 +19,9 @@ let 首段结构Schema = z.object({
     .regex(/^[^\r\n]+$/u, '标题须单行')
     .trim()
     .min(1),
-  正文: z
-    .string()
-    .regex(/^[^\r\n]+$/u, '片段正文须为连续自然段，段内不得换行')
-    .trim()
-    .min(1),
+  正文: z.string().trim().min(1),
 })
-let 续段结构Schema = z.object({
-  正文: z
-    .string()
-    .regex(/^[^\r\n]+$/u, '片段正文须为连续自然段，段内不得换行')
-    .trim()
-    .min(1),
-})
+let 续段结构Schema = z.object({ 正文: z.string().trim().min(1) })
 
 /**
  * 逐段生成流水线：
