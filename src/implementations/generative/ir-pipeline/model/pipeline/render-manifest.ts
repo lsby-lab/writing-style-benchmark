@@ -15,8 +15,9 @@ function 编译提及(ir: 完整IR, 提及: 命题提及, 前文实体: Readonly
   let 词汇 = ir.词汇映射.get(提及)
   let 行为 = ir.言语行为.get(提及)
   let 礼貌 = ir.礼貌策略.get(提及)
+  let 评价 = ir.评价策略.get(提及)
   let 韵律 = ir.韵律封装.get(提及)
-  if (词汇 === undefined || 行为 === undefined || 礼貌 === undefined || 韵律 === undefined) {
+  if (词汇 === undefined || 行为 === undefined || 礼貌 === undefined || 评价 === undefined || 韵律 === undefined) {
     throw new Error(`提及 ${提及.key} 缺少渲染必需的表达注解`)
   }
 
@@ -49,6 +50,7 @@ function 编译提及(ir: 完整IR, 提及: 命题提及, 前文实体: Readonly
       : []),
     `  ${格式化算子辖域(命题.算子)}；${词汇.谓词目标词 ?? 语义.谓词}(${论元.join(', ')})`,
     `  言语行为=${JSON.stringify(行为)}；礼貌=${JSON.stringify(礼貌)}；韵律=${韵律说明}`,
+    `  评价与修饰=${评价.态度类型}（力度=${评价.级差力度}，方式=${评价.修饰方式}${评价.目标修饰词 === null ? '' : `，目标修饰词=${评价.目标修饰词}`}）；严禁出现空洞套词：${评价.禁用空洞修饰词.join('、')}`,
     ...(裁剪.并入目标提及 === null ? [] : [`  内容并入提及 ${裁剪.并入目标提及.key}`]),
   ].join('\n')
 }

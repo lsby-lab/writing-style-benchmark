@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { 内容模型 } from '../model/ir/content-model.js'
 import { 话语计划 } from '../model/ir/discourse-plan.js'
+import { 评价与级差理论 } from '../model/theories/appraisal-theory.js'
 import { 信息裁剪理论 } from '../model/theories/information-trimming-theory.js'
 import { 词汇映射理论 } from '../model/theories/lexical-mapping-theory.js'
 import { 礼貌策略理论 } from '../model/theories/politeness-theory.js'
@@ -104,5 +105,29 @@ await test('礼貌、言语行为与词汇映射理论拒绝重复、缺失与�
         { 提及: m2, 谓词目标词: null, 实体词替换: [] },
       ]),
     /无效或重复的实体词替换/,
+  )
+})
+
+await test('评价与级差理论拦截空洞套词并校验修饰方式一致性', (): void => {
+  let { 话语 } = 双提及场景()
+  let m1 = 话语.获得提及('m1')
+  let m2 = 话语.获得提及('m2')
+
+  assert.throws(
+    () =>
+      评价与级差理论.从决策构造表(话语, [
+        { 提及: m1, 态度类型: '鉴赏', 级差力度: '中', 修饰方式: '具象感官修饰', 目标修饰词: '稳' },
+        { 提及: m2, 态度类型: '无显性评价', 级差力度: '低', 修饰方式: '零修饰白描', 目标修饰词: null },
+      ]),
+    /空洞套词/,
+  )
+
+  assert.throws(
+    () =>
+      评价与级差理论.从决策构造表(话语, [
+        { 提及: m1, 态度类型: '无显性评价', 级差力度: '低', 修饰方式: '零修饰白描', 目标修饰词: '微凉' },
+        { 提及: m2, 态度类型: '无显性评价', 级差力度: '低', 修饰方式: '零修饰白描', 目标修饰词: null },
+      ]),
+    /零修饰白描时不得设置目标修饰词/,
   )
 })

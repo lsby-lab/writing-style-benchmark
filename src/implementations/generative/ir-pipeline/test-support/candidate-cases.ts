@@ -2,6 +2,7 @@ import { 正文候选 } from '../model/ir/body-candidate.js'
 import { 内容模型 } from '../model/ir/content-model.js'
 import { 话语计划 } from '../model/ir/discourse-plan.js'
 import type { 完整IR } from '../model/ir/ir.js'
+import { 评价与级差理论 } from '../model/theories/appraisal-theory.js'
 import { 信息裁剪理论 } from '../model/theories/information-trimming-theory.js'
 import { 词汇映射理论 } from '../model/theories/lexical-mapping-theory.js'
 import { 礼貌策略理论 } from '../model/theories/politeness-theory.js'
@@ -41,6 +42,9 @@ export function 构造完整IR示例(正文 = '我等车。'): { ir: 完整IR; �
   let 提及 = 话语.获得提及('m')
   let 礼貌策略 = 礼貌策略理论.从决策构造表(话语, [{ 提及, 面子威胁度: '低', 策略: '直接无缓冲' }])
   let 言语行为 = 言语行为理论.从决策构造表(话语, [{ 提及, 言语行为: '断言', 情绪强度: 0.5 }])
+  let 评价策略 = 评价与级差理论.从决策构造表(话语, [
+    { 提及, 态度类型: '无显性评价', 级差力度: '低', 修饰方式: '零修饰白描', 目标修饰词: null },
+  ])
   let 信息裁剪 = 信息裁剪理论.从决策构造表(内容, 话语, [
     { 提及, 保留该提及: true, 省略题元列表: [], 并入目标提及key: null },
   ])
@@ -63,6 +67,7 @@ export function 构造完整IR示例(正文 = '我等车。'): { ir: 完整IR; �
     话语,
     礼貌策略,
     言语行为,
+    评价策略,
     信息裁剪,
     词汇映射,
     韵律封装,

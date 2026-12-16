@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { 内容模型, 话语实体 } from '../ir/content-model.js'
 import type { 命题提及, 话语计划 } from '../ir/discourse-plan.js'
-import type { 交际语境, 信息裁剪注解, 礼貌策略注解, 词汇映射注解 } from '../ir/ir.js'
+import type { 交际语境, 信息裁剪注解, 礼貌策略注解, 评价策略注解, 词汇映射注解 } from '../ir/ir.js'
 import type { 风格参数配置 } from '../runtime/config.js'
 import { 语言学理论, type 模型调用器 } from './theory-types.js'
 
@@ -17,6 +17,7 @@ export type 词汇映射理论输入 = Readonly<{
   内容: 内容模型
   话语: 话语计划
   礼貌策略: ReadonlyMap<命题提及, 礼貌策略注解>
+  评价策略: ReadonlyMap<命题提及, 评价策略注解>
   信息裁剪: ReadonlyMap<命题提及, 信息裁剪注解>
 }>
 export type 词汇映射理论配置 = Readonly<{ 风格: 风格参数配置; 模型: 模型调用器 }>
@@ -46,24 +47,34 @@ let 词汇映射决策Schema = z
  * 对外能够结合礼貌策略与信息裁剪结果产出不破坏指代链的词汇映射表。
  */
 export class 词汇映射理论 extends 语言学理论<词汇映射理论输入, 词汇映射理论产出> {
-  /** 依据结构化决策构造词汇映射表，校验替换实体归属于当前命题且不重复。 */
+  /** 依据结构化决策构造词汇映射表，批量校验替换实体归属于当前命题且不重复。 */
   public static 从决策构造表(
     内容: 内容模型,
     话语: 话语计划,
     决策列表: readonly 词汇映射决策项[],
   ): ReadonlyMap<命题提及, 词汇映射注解> {
     let 映射表 = new Map<命题提及, 词汇映射注解>()
+    let 错误列表: string[] = []
     for (let 项 of 决策列表) {
-      if (映射表.has(项.提及)) throw new Error(`重复的词汇映射决策：${项.提及.key}`)
+      if (映射表.has(项.提及)) {
+        错误列表.push(`重复的词汇映射决策：${项.提及.key}`)
+        continue
+      }
       let 论元实体 = Object.values(内容.获得命题语义(项.提及.命题).论元表)
       let 实体名称 = new Set(论元实体.map((实体) => 实体.概念原型))
       let 替换名称 = new Set<string>()
+      let 有错 = false
       for (let 替换 of 项.实体词替换) {
         if (实体名称.has(替换.原概念) === false || 替换名称.has(替换.原概念)) {
-          throw new Error(`提及 ${项.提及.key} 有无效或重复的实体词替换`)
+          错误列表.push(
+            `提及 ${项.提及.key} 有无效或重复的实体词替换「${替换.原概念}」，该命题有效概念原型为：[${[...实体名称].join('、')}]`,
+          )
+          有错 = true
+        } else {
+          替换名称.add(替换.原概念)
         }
-        替换名称.add(替换.原概念)
       }
+      if (有错) continue
       let 实体目标词表 = new Map<话语实体, string>()
       for (let 实体 of 论元实体) {
         let 替换 = 项.实体词替换.find((值) => 值.原概念 === 实体.概念原型)
@@ -72,8 +83,11 @@ export class 词汇映射理论 extends 语言学理论<词汇映射理论输入
       映射表.set(项.提及, { 谓词目标词: 项.谓词目标词, 实体目标词表 })
     }
     for (let 提及 of 话语.获得提及列表()) {
-      if (映射表.has(提及) === false) throw new Error(`缺少提及 ${提及.key} 的词汇映射决策`)
+      if (映射表.has(提及) === false && 错误列表.length === 0) {
+        错误列表.push(`缺少提及 ${提及.key} 的词汇映射决策`)
+      }
     }
+    if (错误列表.length > 0) throw new Error(错误列表.join('\n'))
     return 映射表
   }
   public readonly 名称 = '词汇映射理论'
@@ -89,9 +103,15 @@ export class 词汇映射理论 extends 语言学理论<词汇映射理论输入
   public async 应用(ir: 词汇映射理论输入): Promise<词汇映射理论产出> {
     let 上游约束 = ir.话语.获得提及列表().map((提及) => {
       let 裁剪 = ir.信息裁剪.get(提及)
+      let 可替换实体 = Object.values(ir.内容.获得命题语义(提及.命题).论元表).map((实体) => ({
+        实体key: 实体.key,
+        概念原型: 实体.概念原型,
+      }))
       return {
         提及key: 提及.key,
+        可替换实体,
         礼貌策略: ir.礼貌策略.get(提及),
+        评价策略: ir.评价策略.get(提及),
         保留该提及: 裁剪?.保留该提及 ?? true,
         省略题元列表: 裁剪?.省略题元列表 ?? [],
       }
@@ -101,8 +121,9 @@ export class 词汇映射理论 extends 语言学理论<词汇映射理论输入
       `交际语境：${JSON.stringify(ir.语境)}`,
       `内容：${JSON.stringify(ir.内容.导出快照())}`,
       `话语计划：${JSON.stringify(ir.话语.导出快照())}`,
-      `上游礼貌与裁剪状态：${JSON.stringify(上游约束)}`,
-      '为每个提及key选择契合风格的谓词目标词（不替换可填 null）及实体词替换。原概念须与命题论元中的概念原型一致。',
+      `上游礼貌、评价与裁剪状态：${JSON.stringify(上游约束)}`,
+      '为每个提及key选择契合风格的谓词目标词（不替换可填 null）及实体词替换。原概念必须逐字等于该提及「可替换实体」中的「概念原型」（不要填实体key或自行改写）。',
+      '当评价策略为「动词内化方式」时，优先为谓词选择自带动作质感与方式感的精准动词（例如用“压/覆/攥/掠”代替泛化动词），避免后续表层补加空洞副词。',
       `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(词汇映射决策Schema))}`,
     ].join('\n')
 

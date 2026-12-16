@@ -4,6 +4,7 @@ import { 正文候选 } from '../model/ir/body-candidate.js'
 import { 叠加IR, type 完整IR } from '../model/ir/ir.js'
 import { IR流水线基类, type 流水线运行状态 } from '../model/pipeline/pipeline-base.js'
 import { 编译IR渲染清单, 编译单片段渲染清单 } from '../model/pipeline/render-manifest.js'
+import { 评价与级差理论 } from '../model/theories/appraisal-theory.js'
 import { 内容构建理论 } from '../model/theories/content-theory.js'
 import { 话语组织理论 } from '../model/theories/discourse-theory.js'
 import { 信息裁剪理论 } from '../model/theories/information-trimming-theory.js'
@@ -48,11 +49,12 @@ export class 逐段生成流水线 extends IR流水线基类 {
     let ir3 = await this.应用理论(状态, ir2, new 话语组织理论({ 风格: 状态.风格, 模型: 状态.模型调用器 }))
     let ir4 = await this.应用理论(状态, ir3, new 礼貌策略理论({ 风格: 状态.风格, 模型: 状态.模型调用器 }))
     let ir5 = await this.应用理论(状态, ir4, new 言语行为理论({ 风格: 状态.风格, 模型: 状态.模型调用器 }))
-    let ir6 = await this.应用理论(状态, ir5, new 信息裁剪理论({ 风格: 状态.风格, 模型: 状态.模型调用器 }))
-    let ir7 = await this.应用理论(状态, ir6, new 词汇映射理论({ 风格: 状态.风格, 模型: 状态.模型调用器 }))
+    let ir6 = await this.应用理论(状态, ir5, new 评价与级差理论({ 风格: 状态.风格, 模型: 状态.模型调用器 }))
+    let ir7 = await this.应用理论(状态, ir6, new 信息裁剪理论({ 风格: 状态.风格, 模型: 状态.模型调用器 }))
+    let ir8 = await this.应用理论(状态, ir7, new 词汇映射理论({ 风格: 状态.风格, 模型: 状态.模型调用器 }))
     let 最终IR: 完整IR = await this.应用理论(
       状态,
-      ir7,
+      ir8,
       new 韵律封装理论({ 典型句长区间: 状态.风格.典型句长区间, 偏好结尾标点: 状态.风格.偏好结尾标点 }),
     )
 

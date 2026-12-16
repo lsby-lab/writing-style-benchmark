@@ -30,6 +30,14 @@ export type 礼貌策略注解 = Readonly<{
   策略: '直接无缓冲' | '正礼貌拉近' | '负礼貌退让' | '隐晦暗示' | '嘴硬缓冲'
 }>
 
+export type 评价策略注解 = Readonly<{
+  态度类型: '无显性评价' | '情感' | '评判' | '鉴赏'
+  级差力度: '低' | '中' | '高'
+  修饰方式: '零修饰白描' | '动词内化方式' | '具象感官修饰'
+  目标修饰词: string | null
+  禁用空洞修饰词: readonly string[]
+}>
+
 export type 词汇映射注解 = Readonly<{ 谓词目标词: string | null; 实体目标词表: ReadonlyMap<话语实体, string> }>
 
 export type 韵律封装注解 = Readonly<{
@@ -52,6 +60,7 @@ export type 完整IR = 基础IR &
     话语: 话语计划
     礼貌策略: ReadonlyMap<命题提及, 礼貌策略注解>
     言语行为: ReadonlyMap<命题提及, 言语行为注解>
+    评价策略: ReadonlyMap<命题提及, 评价策略注解>
     信息裁剪: ReadonlyMap<命题提及, 信息裁剪注解>
     词汇映射: ReadonlyMap<命题提及, 词汇映射注解>
     韵律封装: ReadonlyMap<命题提及, 韵律封装注解>
@@ -84,6 +93,7 @@ export function 导出IR快照(ir: Partial<完整IR> & 基础IR): unknown {
         命题key: 提及.命题.key,
         礼貌策略: ir.礼貌策略?.get(提及) ?? null,
         言语行为: ir.言语行为?.get(提及) ?? null,
+        评价策略: ir.评价策略?.get(提及) ?? null,
         信息裁剪:
           裁剪 === undefined
             ? null
