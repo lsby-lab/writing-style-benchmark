@@ -1,50 +1,38 @@
 {
-  "name": "@lsby/writing-style-benchmark",
+  "name": "@lsby/writing-style-benchmark-monorepo",
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc --noEmit",
-    "check:all": "pnpm check && pnpm lint && pnpm format:check",
+    "build": "pnpm --filter @lsby/writing-style-benchmark-ir-pipeline build",
+    "check": "pnpm -r check",
+    "check:all": "pnpm -r check:all && prettier --check \"docs/**/*.md\" README.md AGENTS.md package.json pnpm-workspace.yaml .prettierrc --ignore-unknown --no-error-on-unmatched-pattern",
     "env:decode": "tsx scripts/setup/env-crypto.ts decode",
     "env:disable-encryption": "tsx scripts/setup/env-crypto.ts disable",
     "env:enable-encryption": "tsx scripts/setup/env-crypto.ts enable",
     "env:encode": "tsx scripts/setup/env-crypto.ts encode",
     "env:status": "tsx scripts/setup/env-crypto.ts status",
-    "format": "prettier --write \"src/**/*.ts\" \"scripts/**/*.ts\" \"tests/**/*.ts\" \"docs/**/*.md\" README.md AGENTS.md package.json eslint.config.mjs .prettierrc --ignore-unknown --no-error-on-unmatched-pattern",
-    "format:check": "prettier --check \"src/**/*.ts\" \"scripts/**/*.ts\" \"tests/**/*.ts\" \"docs/**/*.md\" README.md AGENTS.md package.json eslint.config.mjs .prettierrc --ignore-unknown --no-error-on-unmatched-pattern",
-    "lint": "eslint src scripts tests --no-error-on-unmatched-pattern",
-    "lint:fix": "eslint src scripts tests --fix --no-error-on-unmatched-pattern",
+    "format": "pnpm -r format && prettier --write \"docs/**/*.md\" README.md AGENTS.md package.json pnpm-workspace.yaml .prettierrc --ignore-unknown --no-error-on-unmatched-pattern",
+    "format:check": "pnpm -r format:check && prettier --check \"docs/**/*.md\" README.md AGENTS.md package.json pnpm-workspace.yaml .prettierrc --ignore-unknown --no-error-on-unmatched-pattern",
+    "lint": "pnpm -r lint",
+    "lint:fix": "pnpm -r lint:fix",
     "prepare": "husky",
-    "test": "tsx --test tests/*.test.ts",
-    "tidy:all": "pnpm lint:fix && pnpm format && pnpm check:all"
+    "test": "pnpm -r test",
+    "tidy:all": "pnpm -r tidy:all && prettier --write \"docs/**/*.md\" README.md AGENTS.md package.json pnpm-workspace.yaml .prettierrc --ignore-unknown --no-error-on-unmatched-pattern && pnpm check:all"
   },
   "lint-staged": {
-    "{README.md,AGENTS.md,docs/**/*.md,package.json,eslint.config.mjs,.prettierrc}": "prettier --write",
-    "{src,scripts,tests}/**/*.ts": [
-      "eslint --fix",
+    "{README.md,AGENTS.md,docs/**/*.md,package.json,pnpm-workspace.yaml,.prettierrc,packages/*/package.json,packages/*/tsconfig*.json,packages/*/docs/**/*.md}": "prettier --write",
+    "packages/ir-pipeline/{src,tests,test-support}/**/*.ts": [
+      "pnpm --filter @lsby/writing-style-benchmark-ir-pipeline exec eslint --fix",
+      "prettier --write"
+    ],
+    "packages/benchmark/{src,tests}/**/*.ts": [
+      "pnpm --filter @lsby/writing-style-benchmark exec eslint --fix",
       "prettier --write"
     ]
   },
-  "dependencies": {
-    "@huggingface/transformers": "^4.2.0",
-    "@lsby/lens-box-language-form-lens": "^0.0.1",
-    "@lsby/lens-box-psychology-style-lens": "^0.0.1",
-    "@lsby/lens-box-semantics-lens": "^0.0.1",
-    "@modelcontextprotocol/server": "2.4.0",
-    "csv-parse": "^6.1.0",
-    "jsonrepair": "^3.15.0",
-    "openai": "^4.104.0",
-    "zod": "^4.1.0"
-  },
   "devDependencies": {
     "@ianvs/prettier-plugin-sort-imports": "^4.7.0",
-    "@lsby/eslint-config": "^0.5.6",
-    "@lsby/eslint-plugin": "^0.2.1",
-    "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "^24.0.0",
-    "eslint": "^9.39.2",
-    "eslint-plugin-jsdoc": "^62.0.0",
-    "eslint-plugin-sort-class-members": "^1.21.0",
     "husky": "^9.1.7",
     "lint-staged": "^15.5.0",
     "prettier": "^3.7.4",
@@ -52,7 +40,7 @@
     "prettier-plugin-packagejson": "^2.5.20",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
-    "typescript-eslint": "^8.52.0"
+    "zod": "^4.1.0"
   },
   "packageManager": "pnpm@9.5.0"
 }

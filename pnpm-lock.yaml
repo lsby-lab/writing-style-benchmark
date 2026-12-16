@@ -7,6 +7,39 @@ settings:
 importers:
 
   .:
+    devDependencies:
+      '@ianvs/prettier-plugin-sort-imports':
+        specifier: ^4.7.0
+        version: 4.7.0(prettier@3.7.4)
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      husky:
+        specifier: ^9.1.7
+        version: 9.1.7
+      lint-staged:
+        specifier: ^15.5.0
+        version: 15.5.0
+      prettier:
+        specifier: ^3.7.4
+        version: 3.7.4
+      prettier-plugin-organize-imports:
+        specifier: ^4.3.0
+        version: 4.3.0(prettier@3.7.4)(typescript@5.9.3)
+      prettier-plugin-packagejson:
+        specifier: ^2.5.20
+        version: 2.5.20(prettier@3.7.4)
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      zod:
+        specifier: ^4.1.0
+        version: 4.6.7
+
+  packages/benchmark:
     dependencies:
       '@huggingface/transformers':
         specifier: ^4.2.0
@@ -20,6 +53,9 @@ importers:
       '@lsby/lens-box-semantics-lens':
         specifier: ^0.0.1
         version: 0.0.1(graphology-types@0.24.8)
+      '@lsby/writing-style-benchmark-ir-pipeline':
+        specifier: workspace:*
+        version: link:../ir-pipeline
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
@@ -60,12 +96,64 @@ importers:
       eslint-plugin-sort-class-members:
         specifier: ^1.21.0
         version: 1.21.0(eslint@9.39.2)
-      husky:
-        specifier: ^9.1.7
-        version: 9.1.7
-      lint-staged:
-        specifier: ^15.5.0
-        version: 15.5.0
+      prettier:
+        specifier: ^3.7.4
+        version: 3.7.4
+      prettier-plugin-organize-imports:
+        specifier: ^4.3.0
+        version: 4.3.0(prettier@3.7.4)(typescript@5.9.3)
+      prettier-plugin-packagejson:
+        specifier: ^2.5.20
+        version: 2.5.20(prettier@3.7.4)
+      tsx:
+        specifier: ^4.20.0
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      typescript-eslint:
+        specifier: ^8.52.0
+        version: 8.52.0(eslint@9.39.2)(typescript@5.9.3)
+
+  packages/ir-pipeline:
+    dependencies:
+      '@modelcontextprotocol/server':
+        specifier: 2.4.0
+        version: 2.4.0
+      jsonrepair:
+        specifier: ^3.15.0
+        version: 3.15.0
+      openai:
+        specifier: ^4.104.0
+        version: 4.104.0(zod@4.6.7)
+      zod:
+        specifier: ^4.1.0
+        version: 4.6.7
+    devDependencies:
+      '@ianvs/prettier-plugin-sort-imports':
+        specifier: ^4.7.0
+        version: 4.7.0(prettier@3.7.4)
+      '@lsby/eslint-config':
+        specifier: ^0.5.6
+        version: 0.5.6(@lsby/eslint-plugin@0.2.1(eslint@9.39.2))(@types/eslint@9.6.1)(eslint-config-prettier@10.1.8(eslint@9.39.2))(eslint-plugin-jsdoc@62.0.0(eslint@9.39.2))(eslint-plugin-sort-class-members@1.21.0(eslint@9.39.2))(eslint@9.39.2)(typescript-eslint@8.52.0(eslint@9.39.2)(typescript@5.9.3))(typescript@5.9.3)
+      '@lsby/eslint-plugin':
+        specifier: ^0.2.1
+        version: 0.2.1(eslint@9.39.2)
+      '@modelcontextprotocol/client':
+        specifier: 2.4.0
+        version: 2.4.0
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      eslint:
+        specifier: ^9.39.2
+        version: 9.39.2
+      eslint-plugin-jsdoc:
+        specifier: ^62.0.0
+        version: 62.0.0(eslint@9.39.2)
+      eslint-plugin-sort-class-members:
+        specifier: ^1.21.0
+        version: 1.21.0(eslint@9.39.2)
       prettier:
         specifier: ^3.7.4
         version: 3.7.4

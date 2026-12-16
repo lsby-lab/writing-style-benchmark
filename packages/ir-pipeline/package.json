@@ -1,0 +1,60 @@
+{
+  "name": "@lsby/writing-style-benchmark-ir-pipeline",
+  "version": "0.1.0",
+  "description": "基于统一中间表示（IR）与平权语言学理论的受控写作流水线引擎",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./delegated-mcp": {
+      "types": "./dist/delegated-mcp.d.ts",
+      "import": "./dist/delegated-mcp.js"
+    }
+  },
+  "bin": {
+    "ir-pipeline-mcp": "./dist/delegated-mcp.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "tsc --noEmit",
+    "check:all": "pnpm build && pnpm check && pnpm lint && pnpm format:check",
+    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" \"test-support/**/*.ts\" \"*.md\" package.json tsconfig.json tsconfig.build.json eslint.config.mjs --ignore-unknown --no-error-on-unmatched-pattern",
+    "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\" \"test-support/**/*.ts\" \"*.md\" package.json tsconfig.json tsconfig.build.json eslint.config.mjs --ignore-unknown --no-error-on-unmatched-pattern",
+    "lint": "eslint src tests test-support --no-error-on-unmatched-pattern",
+    "lint:fix": "eslint src tests test-support --fix --no-error-on-unmatched-pattern",
+    "prepublishOnly": "pnpm check:all && pnpm test",
+    "test": "tsx --test tests/*.test.ts",
+    "tidy:all": "pnpm lint:fix && pnpm format && pnpm check:all"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "jsonrepair": "^3.15.0",
+    "openai": "^4.104.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@ianvs/prettier-plugin-sort-imports": "^4.7.0",
+    "@lsby/eslint-config": "^0.5.6",
+    "@lsby/eslint-plugin": "^0.2.1",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^9.39.2",
+    "eslint-plugin-jsdoc": "^62.0.0",
+    "eslint-plugin-sort-class-members": "^1.21.0",
+    "prettier": "^3.7.4",
+    "prettier-plugin-organize-imports": "^4.3.0",
+    "prettier-plugin-packagejson": "^2.5.20",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.52.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
