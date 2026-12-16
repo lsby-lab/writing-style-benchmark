@@ -1,3 +1,4 @@
+import type { 流水线节点轨迹 } from './config.js'
 import type {
   信息裁剪注解,
   原子命题,
@@ -35,10 +36,88 @@ export function 校验流水线护栏<扩展注解 extends Record<string, unknow
   }
 }
 
+function 序列化单条槽位值(槽位名: string, 值: unknown, 命题反查key?: Map<原子命题, string>): unknown {
+  if (值 === null || 值 === undefined) return 值
+  if (槽位名 === '词汇映射' && typeof 值 === 'object' && '实体目标词表' in 值) {
+    let 词汇值 = 值 as StandardLexicalLike
+    return {
+      谓词目标词: 词汇值.谓词目标词,
+      实体目标词表: [...词汇值.实体目标词表.entries()].map(([实体, 目标词]) => ({
+        原概念: 实体.概念原型,
+        实体类别: 实体.实体类别,
+        目标词,
+      })),
+    }
+  }
+  if (槽位名 === '信息裁剪' && typeof 值 === 'object' && '并入目标命题' in 值) {
+    let 裁剪值 = 值 as 信息裁剪注解
+    return {
+      保留该命题: 裁剪值.保留该命题,
+      省略题元列表: 裁剪值.省略题元列表,
+      并入目标命题:
+        裁剪值.并入目标命题 === null ? null : (命题反查key?.get(裁剪值.并入目标命题) ?? 裁剪值.并入目标命题.谓词),
+    }
+  }
+  return 值
+}
+
+type StandardLexicalLike = { 谓词目标词: string | null; 实体目标词表: Map<话语实体, string> }
+
+/** 将包含 Map 与对象引用的形式化 IR 转换为纯 JSON 可读快照，用于调试与基线落盘。 */
+export function 序列化IR快照<扩展注解 extends Record<string, unknown> = Record<never, never>>(
+  ir: 形式化IR<扩展注解>,
+  命题反查key?: Map<原子命题, string>,
+): unknown {
+  let 命题键 = (命题: 原子命题, 下标?: number): string =>
+    命题反查key?.get(命题) ?? (下标 !== undefined ? `p${下标 + 1}` : 命题.谓词)
+
+  let 命题快照列表 = ir.语义核.命题列表.map((命题, 下标) => {
+    let key = 命题键(命题, 下标)
+    let 容器 = ir.命题注解.get(命题)
+    let 注解快照: Record<string, unknown> = {}
+    if (容器 !== undefined) {
+      for (let [槽位, 值] of Object.entries(容器)) {
+        注解快照[槽位] = 序列化单条槽位值(槽位, 值, 命题反查key)
+      }
+    }
+    return {
+      key,
+      谓词: 命题.谓词,
+      论元表: Object.fromEntries(
+        Object.entries(命题.论元表).map(([角色, 实体]) => [角色, { 概念原型: 实体.概念原型, 实体类别: 实体.实体类别 }]),
+      ),
+      算子: 命题.算子,
+      时体: 命题.时体,
+      注解: 注解快照,
+    }
+  })
+
+  return {
+    语境: ir.语境,
+    语义核: {
+      命题数: ir.语义核.命题列表.length,
+      修辞边数: ir.语义核.修辞边列表.length,
+      修辞边列表: ir.语义核.修辞边列表.map((边) => ({
+        源key: 命题键(边.源命题),
+        目标key: 命题键(边.目标命题),
+        关系: 边.关系,
+        ...(边.反事实 === true ? { 反事实: true } : {}),
+      })),
+    },
+    命题列表: 命题快照列表,
+  }
+}
+
+export type 流水线执行选项 = {
+  命题反查key?: Map<原子命题, string> | undefined
+  节点完成回调?: ((轨迹: 流水线节点轨迹) => void) | undefined
+}
+
 /** 按拓扑顺序执行所有注解节点，保持非异变，返回填好注解的新 IR。 */
 export async function 执行注解流水线<扩展注解 extends Record<string, unknown> = Record<never, never>>(
   初始IR: 形式化IR<扩展注解>,
   节点列表: readonly 通用注解节点<扩展注解>[],
+  选项?: 流水线执行选项,
 ): Promise<形式化IR<扩展注解>> {
   校验流水线护栏(节点列表)
 
@@ -64,15 +143,31 @@ export async function 执行注解流水线<扩展注解 extends Record<string, 
       切片输入.set(命题, 切片)
     }
 
+    let 节点开始 = Date.now()
     let 本步产出 = await 节点.执行({
       语境: 初始IR.语境,
       语义核: 初始IR.语义核,
       已有注解: 切片输入 as Map<原子命题, Pick<命题注解容器<扩展注解>, keyof 完整注解表<扩展注解>>>,
     })
+    let 节点耗时 = Date.now() - 节点开始
 
     for (let [命题, 槽值] of 本步产出.entries()) {
       let 原容器 = 当前注解.get(命题) ?? {}
       当前注解.set(命题, { ...原容器, [节点.写入槽位]: 槽值 })
+    }
+
+    if (选项?.节点完成回调 !== undefined) {
+      let 命题槽位快照 = 初始IR.语义核.命题列表.map((命题, 下标) => ({
+        命题key: 选项.命题反查key?.get(命题) ?? `p${下标 + 1}`,
+        槽位值: 序列化单条槽位值(String(节点.写入槽位), 本步产出.get(命题), 选项.命题反查key),
+      }))
+      选项.节点完成回调({
+        节点id: 节点.节点id,
+        读取槽位: 节点.读取槽位.map(String),
+        写入槽位: String(节点.写入槽位),
+        耗时毫秒: 节点耗时,
+        命题槽位快照,
+      })
     }
   }
 

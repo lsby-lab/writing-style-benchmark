@@ -63,6 +63,23 @@ async function 读取代码版本(): Promise<复现信息['code']> {
   return { commit: 提交, dirty: 已修改, sha256: 计算指纹(文件指纹们) }
 }
 
+function 脱敏配置(值: unknown): unknown {
+  if (值 === null || typeof 值 !== 'object') {
+    return typeof 值 === 'function' ? undefined : 值
+  }
+  if (Array.isArray(值)) return 值.map((项) => 脱敏配置(项))
+  let 结果: Record<string, unknown> = {}
+  for (let [键, 项] of Object.entries(值)) {
+    if (typeof 项 === 'function') continue
+    if (/^(?:密钥|apikey|api_key|secret|token|password)$/i.test(键)) {
+      结果[键] = typeof 项 === 'string' && 项 !== '' ? '***' : 项
+      continue
+    }
+    结果[键] = 脱敏配置(项)
+  }
+  return 结果
+}
+
 export async function 收集复现信息(数据: 数据集, 实现: 参测实现): Promise<复现信息> {
   let [代码, 公共评分源码, 参考评分源码, 生成评分源码] = await Promise.all([
     读取代码版本(),
@@ -78,6 +95,6 @@ export async function 收集复现信息(数据: 数据集, 实现: 参测实现
       .update(参考评分源码)
       .update(生成评分源码)
       .digest('hex'),
-    implementationConfig: structuredClone(实现.配置 ?? null),
+    implementationConfig: structuredClone(脱敏配置(实现.配置 ?? null)),
   }
 }

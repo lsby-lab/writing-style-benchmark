@@ -91,6 +91,7 @@ let 修辞关系Schema = z.enum(['因果', '条件', '转折', '让步', '背景
 /** 边界反序列化专用 DTO：仅在解析大模型 JSON 输出时使用，进入内存后立即水合为纯引用图。 */
 export let 命题图传输Schema = z
   .object({
+    核心话题: z.string().trim().min(1).optional(),
     实体列表: z
       .array(
         z.object({
