@@ -1,6 +1,12 @@
 import { 规划错误 } from './model/ir/plan-errors.js'
 import { IR流水线基类, type IR写作输入 } from './model/pipeline/pipeline-base.js'
-import { IR写作会话, type 会话推进结果, type 步骤说明书 } from './model/pipeline/writing-session.js'
+import {
+  IR写作会话,
+  IR写作会话快照Schema,
+  type IR写作会话快照,
+  type 会话推进结果,
+  type 步骤说明书,
+} from './model/pipeline/writing-session.js'
 import {
   人设参数Schema,
   可选风格参数Schema,
@@ -30,6 +36,7 @@ import { 整篇直出流水线 } from './pipelines/whole-text-direct-pipeline.js
 
 export {
   IR写作会话,
+  IR写作会话快照Schema,
   IR流水线基类,
   人设参数Schema,
   信息裁剪理论参数Schema,
@@ -51,6 +58,7 @@ export {
   默认风格参数,
 }
 export type {
+  IR写作会话快照,
   IR写作输入,
   IR流水线模型配置,
   IR流水线配置,
