@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { 流水线调试详情 } from './config.js'
+import type { 流水线调试详情 } from './debug-types.js'
 
 async function 写入JSON文件(目标路径: string, 内容: unknown): Promise<void> {
   await writeFile(目标路径, JSON.stringify(内容, null, 2) + '\n', 'utf8')
@@ -35,6 +35,7 @@ export async function 保存流水线中间记录(基线目录: string, 详情: 
 
   await Promise.all([
     写入JSON文件(path.join(输出目录, 'run-summary.json'), {
+      模型版本: 2,
       状态: 详情.状态,
       开始时间: 详情.开始时间,
       结束时间: 详情.结束时间,
@@ -48,10 +49,12 @@ export async function 保存流水线中间记录(基线目录: string, 详情: 
       最佳候选字数: 最佳候选?.字数 ?? null,
       错误: 详情.错误 ?? null,
     }),
-    写入JSON文件(path.join(输出目录, 'phase1-proposition-graph.json'), {
-      传输命题图: 详情.传输命题图,
-      水合语义快照: 详情.水合语义快照,
+    写入JSON文件(path.join(输出目录, 'phase1-content-model.json'), {
+      模型版本: 2,
+      内容: 详情.内容记录,
+      初始IR记录: 详情.初始IR记录,
     }),
+    写入JSON文件(path.join(输出目录, 'phase1b-discourse-plan.json'), 详情.话语计划),
     写入JSON文件(path.join(输出目录, 'phase2-pragmatic-decisions.json'), {
       语用决策: 详情.语用决策,
       节点轨迹列表: 详情.节点轨迹列表,
