@@ -14,6 +14,7 @@ import {
 } from '../runtime/config.js'
 import type { 模型调用记录, 流水线调试详情, 理论执行轨迹 } from '../runtime/debug-types.js'
 import type { 模型调用器, 模型调用选项, 语言学理论 } from '../theories/theory-types.js'
+import { 构建完整IR as 执行IR规划主干, 推断题目类型, 构造基础IR } from './ir-planner.js'
 
 export type IR写作输入 = {
   写作任务: string
@@ -147,19 +148,18 @@ export abstract class IR流水线基类 {
 
   /** 构造流水线起点的基础 IR。 */
   protected 创建基础IR(状态: 流水线运行状态, 输入: IR写作输入): 基础IR {
-    return {
-      原始任务: 输入.写作任务,
-      提示任务: 状态.提示任务,
-      题目类型: 状态.题目类型,
-      语境: {
-        语场话题: '未定',
-        语式媒介: 输入.写作任务.includes('对话') ? '即时对话' : '正式长文',
-        说话人: { key: 'speaker', 概念原型: 状态.风格.角色名称 ?? '说话人', 实体类别: '人称' },
-        听话人: { key: 'reader', 概念原型: 状态.风格.听话人称呼 ?? '读者', 实体类别: '人称' },
-        权力差: 状态.风格.权力差,
-        社交距离: 状态.风格.社交距离,
-      },
-    }
+    return 构造基础IR({ 原始任务: 输入.写作任务, 提示任务: 状态.提示任务, 题目类型: 状态.题目类型, 风格: 状态.风格 })
+  }
+
+  /** 执行共享的平权语言学理论规划主干，记录轨迹并产出生效的完整 IR。 */
+  protected async 构建完整IR(状态: 流水线运行状态, 输入: IR写作输入): Promise<完整IR> {
+    let 基础ir = this.创建基础IR(状态, 输入)
+    return await 执行IR规划主干({
+      基础ir,
+      风格: 状态.风格,
+      模型: 状态.模型调用器,
+      应用理论: (ir, 理论) => this.应用理论(状态, ir, 理论),
+    })
   }
 
   /** 执行单个平权理论，记录耗时轨迹并返回叠加后的新 IR（行多态保持类型精确）。 */
@@ -281,7 +281,7 @@ export abstract class IR流水线基类 {
     let 模型配置 = this.完整配置.模型 ?? 默认模型配置
     let 风格 = this.完整配置.风格参数 ?? 默认风格参数
     let 提示任务 = 输入.写作任务.trim()
-    let 题目类型 = 输入.题目?.kind ?? (输入.写作任务.includes('对话') ? 'dialogue' : 'article')
+    let 题目类型 = 推断题目类型(输入.写作任务, 输入.题目)
     let 客户端 = new OpenAI({ apiKey: 模型配置.密钥, baseURL: 模型配置.地址, dangerouslyAllowBrowser: true })
     let 模型调用列表: 模型调用记录[] = []
     let 状态: 流水线运行状态 = {

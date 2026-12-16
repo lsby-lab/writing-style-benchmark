@@ -1,10 +1,17 @@
 #!/usr/bin/env node
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
+import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { IR写作会话, type 会话推进结果 } from './model/pipeline/writing-session.js'
 import { 可选风格参数Schema } from './model/runtime/config.js'
+
+let require = createRequire(import.meta.url)
+let 包清单 = z.object({ version: z.string().min(1) }).parse(require('../package.json'))
+let 会话空闲超时毫秒 = 60 * 60 * 1000
+
+type 会话记录 = { 会话: IR写作会话; 最后活跃毫秒: number }
 
 function 格式化工具结果(结果: 会话推进结果): CallToolResult {
   let 文本 =
@@ -39,10 +46,10 @@ function 格式化工具结果(结果: 会话推进结果): CallToolResult {
  * 并在收到结果后执行全部算法与领域不变量校验，直至完成成文。
  */
 export class 反向委托IR写作MCP服务 {
-  private readonly 会话表 = new Map<string, IR写作会话>()
+  private readonly 会话表 = new Map<string, 会话记录>()
 
   public 创建服务(): McpServer {
-    let 服务 = new McpServer({ name: 'ir-pipeline-delegated', version: '' })
+    let 服务 = new McpServer({ name: 'ir-pipeline-delegated', version: 包清单.version })
 
     服务.registerTool(
       'ir_start',
@@ -57,8 +64,9 @@ export class 反向委托IR写作MCP服务 {
         }),
       },
       async ({ task, style }): Promise<CallToolResult> => {
+        this.清理过期会话()
         let { 会话, 结果 } = await IR写作会话.启动({ 写作任务: task, 风格: style })
-        this.会话表.set(会话.会话id, 会话)
+        this.会话表.set(会话.会话id, { 会话, 最后活跃毫秒: Date.now() })
         return 格式化工具结果(结果)
       },
     )
@@ -74,11 +82,13 @@ export class 反向委托IR写作MCP服务 {
         }),
       },
       async ({ sessionId, payload }): Promise<CallToolResult> => {
-        let 会话 = this.会话表.get(sessionId)
-        if (会话 === undefined) {
+        this.清理过期会话()
+        let 记录 = this.会话表.get(sessionId)
+        if (记录 === undefined) {
           return { isError: true, content: [{ type: 'text', text: `未知或已清理的会话：${sessionId}` }] }
         }
-        let 结果 = await 会话.提交当前步骤(payload)
+        记录.最后活跃毫秒 = Date.now()
+        let 结果 = await 记录.会话.提交当前步骤(payload)
         if (结果.状态 === '已完成') this.会话表.delete(sessionId)
         return 格式化工具结果(结果)
       },
@@ -89,6 +99,15 @@ export class 反向委托IR写作MCP服务 {
 
   public 启动(): void {
     serveStdio(() => this.创建服务())
+  }
+
+  private 清理过期会话(): void {
+    let 截止 = Date.now() - 会话空闲超时毫秒
+    for (let [会话id, 记录] of this.会话表) {
+      if (记录.最后活跃毫秒 < 截止) {
+        this.会话表.delete(会话id)
+      }
+    }
   }
 }
 

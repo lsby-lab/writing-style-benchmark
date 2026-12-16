@@ -1,17 +1,7 @@
 import { z } from 'zod'
 import { 正文候选 } from '../model/ir/body-candidate.js'
-import { 叠加IR, type 完整IR } from '../model/ir/ir.js'
 import { IR流水线基类, type IR写作输入, type 流水线运行状态 } from '../model/pipeline/pipeline-base.js'
 import { 编译IR渲染清单, 编译单片段渲染清单 } from '../model/pipeline/render-manifest.js'
-import { 提取人设参数 } from '../model/runtime/config.js'
-import { 评价与级差理论 } from '../model/theories/appraisal-theory.js'
-import { 内容构建理论 } from '../model/theories/content-theory.js'
-import { 话语组织理论 } from '../model/theories/discourse-theory.js'
-import { 信息裁剪理论 } from '../model/theories/information-trimming-theory.js'
-import { 词汇映射理论 } from '../model/theories/lexical-mapping-theory.js'
-import { 礼貌策略理论 } from '../model/theories/politeness-theory.js'
-import { 韵律封装理论 } from '../model/theories/prosody-theory.js'
-import { 言语行为理论 } from '../model/theories/speech-act-theory.js'
 
 let 首段结构Schema = z.object({
   标题: z
@@ -25,33 +15,15 @@ let 续段结构Schema = z.object({ 正文: z.string().trim().min(1) })
 
 /**
  * 逐段生成流水线：
- * 依次推进七个平权语言学理论得到完整 IR，再按片段顺序逐段生成正文，
+ * 依次推进各平权语言学理论得到完整 IR，再按片段顺序逐段生成正文，
  * 每次仅向模型注入全局事实、前文已写段落与当前片段的局部约束。
  */
 export class 逐段生成流水线 extends IR流水线基类 {
-  public readonly 名称 = 'ir-pipeline'
+  public readonly 名称 = 'ir-pipeline-segment-by-segment'
   public readonly 说明 = '统一IR + 平权理论组合 + 按片段顺序逐段生成正文。'
 
   protected async 执行策略(状态: 流水线运行状态, 输入: IR写作输入): Promise<string> {
-    let 人设 = 提取人设参数(状态.风格)
-    let ir0 = this.创建基础IR(状态, 输入)
-    let ir1 = await this.应用理论(状态, ir0, new 内容构建理论({ 模型: 状态.模型调用器, 参数: 状态.风格.内容 }))
-    let ir2 = 叠加IR(ir1, { 语境: { ...ir1.语境, 语场话题: ir1.内容.获得核心话题() } })
-    let ir3 = await this.应用理论(状态, ir2, new 话语组织理论({ 人设, 模型: 状态.模型调用器, 参数: 状态.风格.话语 }))
-    let ir4 = await this.应用理论(状态, ir3, new 礼貌策略理论({ 人设, 模型: 状态.模型调用器, 参数: 状态.风格.礼貌 }))
-    let ir5 = await this.应用理论(
-      状态,
-      ir4,
-      new 言语行为理论({ 人设, 模型: 状态.模型调用器, 参数: 状态.风格.言语行为 }),
-    )
-    let ir6 = await this.应用理论(状态, ir5, new 评价与级差理论({ 人设, 模型: 状态.模型调用器, 参数: 状态.风格.评价 }))
-    let ir7 = await this.应用理论(状态, ir6, new 信息裁剪理论({ 人设, 模型: 状态.模型调用器, 参数: 状态.风格.裁剪 }))
-    let ir8 = await this.应用理论(状态, ir7, new 词汇映射理论({ 人设, 模型: 状态.模型调用器, 参数: 状态.风格.词汇 }))
-    let 最终IR: 完整IR = await this.应用理论(
-      状态,
-      ir8,
-      new 韵律封装理论({ 典型句长区间: 状态.风格.韵律.典型句长区间, 偏好结尾标点: 状态.风格.韵律.偏好结尾标点 }),
-    )
+    let 最终IR = await this.构建完整IR(状态, 输入)
 
     this.记录IR快照(状态, 最终IR)
     状态.渲染清单 = 编译IR渲染清单(最终IR)
