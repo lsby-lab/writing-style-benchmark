@@ -1,11 +1,14 @@
-import { 正文候选 } from '../model/domain/body-candidate.js'
-import { 内容模型 } from '../model/domain/content-model.js'
-import { 话语计划 } from '../model/domain/discourse-plan.js'
-import { 形式化IR } from '../model/domain/ir.js'
-import { 语用方案 } from '../model/domain/pragmatic-plan.js'
-import type { 候选核对 } from '../model/planning/audit-schema.js'
+import { 正文候选 } from '../model/ir/body-candidate.js'
+import { 内容模型 } from '../model/ir/content-model.js'
+import { 话语计划 } from '../model/ir/discourse-plan.js'
+import type { 完整IR } from '../model/ir/ir.js'
+import { 信息裁剪理论 } from '../model/theories/information-trimming-theory.js'
+import { 词汇映射理论 } from '../model/theories/lexical-mapping-theory.js'
+import { 礼貌策略理论 } from '../model/theories/politeness-theory.js'
+import { 韵律封装理论 } from '../model/theories/prosody-theory.js'
+import { 言语行为理论 } from '../model/theories/speech-act-theory.js'
 
-export function 构造候选示例(序号 = 1, 正文 = '我等车。'): { ir: 形式化IR; 候选: 正文候选; 核对: 候选核对 } {
+export function 构造完整IR示例(正文 = '我等车。'): { ir: 完整IR; 候选: 正文候选 } {
   let 内容 = new 内容模型({
     核心话题: '候车',
     实体列表: [{ key: 'me', 概念原型: '我', 实体类别: '人称' }],
@@ -35,9 +38,19 @@ export function 构造候选示例(序号 = 1, 正文 = '我等车。'): { ir: �
     ],
     关系列表: [],
   })
-  let ir = new 形式化IR({
-    内容,
-    话语,
+  let 提及 = 话语.获得提及('m')
+  let 礼貌策略 = 礼貌策略理论.从决策构造表(话语, [{ 提及, 面子威胁度: '低', 策略: '直接无缓冲' }])
+  let 言语行为 = 言语行为理论.从决策构造表(话语, [{ 提及, 言语行为: '断言', 情绪强度: 0.5 }])
+  let 信息裁剪 = 信息裁剪理论.从决策构造表(内容, 话语, [
+    { 提及, 保留该提及: true, 省略题元列表: [], 并入目标提及key: null },
+  ])
+  let 词汇映射 = 词汇映射理论.从决策构造表(内容, 话语, [{ 提及, 谓词目标词: null, 实体词替换: [] }])
+  let { 韵律封装 } = new 韵律封装理论({ 典型句长区间: [6, 16], 偏好结尾标点: '。' }).应用({ 话语, 言语行为, 词汇映射 })
+
+  let ir: 完整IR = {
+    原始任务: '候车',
+    提示任务: '候车',
+    题目类型: 'article',
     语境: {
       语场话题: '候车',
       语式媒介: '独白',
@@ -46,63 +59,14 @@ export function 构造候选示例(序号 = 1, 正文 = '我等车。'): { ir: �
       权力差: 0,
       社交距离: 0.5,
     },
-  })
-  new 语用方案(
-    ir,
-    {
-      提及决策: [
-        {
-          提及key: 'm',
-          保留该提及: true,
-          并入目标提及key: null,
-          省略题元列表: [],
-          面子威胁度: '低',
-          礼貌策略: '直接无缓冲',
-          言语行为: '断言',
-          情绪强度: 0.5,
-          谓词目标词: null,
-          实体词替换: [],
-        },
-      ],
-    },
-    {
-      句长倾向: '短句为主',
-      典型句长区间: [6, 16],
-      偏好结尾标点: '。',
-      心理与姿态描述: '克制',
-      权力差: 0,
-      社交距离: 0.5,
-    },
-  )
-  let 候选 = new 正文候选({
-    序号,
-    结构: { 标题: '候车', 片段列表: [{ 片段key: 's', 正文 }] },
+    内容,
     话语,
-    题目类型: 'article',
-  })
-  let 核对: 候选核对 = {
-    序号,
-    版本: 1,
-    片段核对: [
-      {
-        片段key: 's',
-        断言: [
-          {
-            证据: { 起始: 0, 结束: 正文.length, 原文: 正文 },
-            提及key: 'm',
-            类型: '叙事事实',
-            谓词: '等待',
-            论元: [{ 角色: '施事', 实体key: 'me' }],
-            时间范围key: 'now',
-            算子: [],
-            时体: '进行',
-            呈现阶段: '持续',
-            结论: '一致',
-            说明: '一致',
-          },
-        ],
-      },
-    ],
+    礼貌策略,
+    言语行为,
+    信息裁剪,
+    词汇映射,
+    韵律封装,
   }
-  return { ir, 候选, 核对 }
+  let 候选 = new 正文候选({ 结构: { 标题: '候车', 片段列表: [{ 片段key: 's', 正文 }] }, 话语, 题目类型: 'article' })
+  return { ir, 候选 }
 }

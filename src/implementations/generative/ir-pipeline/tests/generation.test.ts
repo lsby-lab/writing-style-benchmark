@@ -3,10 +3,9 @@ import { createServer } from 'node:http'
 import { test } from 'node:test'
 import { z } from 'zod'
 import { IR流水线实现, 逐段生成流水线 } from '../index.js'
-import type { 内容传输数据 } from '../model/planning/content-schema.js'
-import type { 话语计划传输数据 } from '../model/planning/discourse-schema.js'
-import type { 语用决策数据 } from '../model/planning/pragmatic-schema.js'
-import type { 正文结构 } from '../model/planning/realization-schema.js'
+import type { 正文结构 } from '../model/ir/body-candidate.js'
+import type { 内容传输数据 } from '../model/ir/content-schema.js'
+import type { 话语计划传输数据 } from '../model/ir/discourse-schema.js'
 import type { 流水线调试详情 } from '../model/runtime/debug-types.js'
 
 let 内容: 内容传输数据 = {
@@ -36,22 +35,11 @@ let 话语: 话语计划传输数据 = {
   ],
   关系列表: [],
 }
-let 语用: 语用决策数据 = {
-  提及决策: [
-    {
-      提及key: 'm',
-      保留该提及: true,
-      并入目标提及key: null,
-      省略题元列表: [],
-      面子威胁度: '低',
-      礼貌策略: '直接无缓冲',
-      言语行为: '断言',
-      情绪强度: 0.5,
-      谓词目标词: null,
-      实体词替换: [],
-    },
-  ],
-}
+let 礼貌响应 = { 提及决策: [{ 提及key: 'm', 面子威胁度: '低', 礼貌策略: '直接无缓冲' }] }
+let 言语行为响应 = { 提及决策: [{ 提及key: 'm', 言语行为: '断言', 情绪强度: 0.5 }] }
+let 信息裁剪响应 = { 提及决策: [{ 提及key: 'm', 保留该提及: true, 省略题元列表: [], 并入目标提及key: null }] }
+let 词汇映射响应 = { 提及决策: [{ 提及key: 'm', 谓词目标词: null, 实体词替换: [] }] }
+
 let 正确正文 = '我仍在等车。'
 let 请求Schema = z.object({ messages: z.array(z.object({ role: z.string(), content: z.string() })) })
 
@@ -87,8 +75,14 @@ async function 运行模拟(
         }
       } else if (提示.includes('先构思完整')) {
         结果 = JSON.stringify(内容)
-      } else if (提示.includes('面子威胁度')) {
-        结果 = JSON.stringify(语用)
+      } else if (提示.includes('Brown & Levinson')) {
+        结果 = JSON.stringify(礼貌响应)
+      } else if (提示.includes('依据言语行为理论')) {
+        结果 = JSON.stringify(言语行为响应)
+      } else if (提示.includes('省略题元列表与同片段并入目标')) {
+        结果 = JSON.stringify(信息裁剪响应)
+      } else if (提示.includes('谓词目标词')) {
+        结果 = JSON.stringify(词汇映射响应)
       }
       响应.setHeader('content-type', 'application/json')
       响应.end(返回载荷(结果))
@@ -116,10 +110,14 @@ async function 运行模拟(
   }
 }
 
-await test('整篇直出流水线完成规划、语用注解与正文生成', async (): Promise<void> => {
+await test('整篇直出流水线完成规划、平权理论推进与正文生成', async (): Promise<void> => {
   let 结果 = await 运行模拟(false)
   assert.equal(结果.记录.状态, 'completed')
   assert.equal(结果.正文, `候车\n\n${正确正文}`)
+  assert.deepEqual(
+    结果.记录.理论轨迹列表.map((项) => 项.理论名称),
+    ['内容构建理论', '话语组织理论', '礼貌策略理论', '言语行为理论', '信息裁剪理论', '词汇映射理论', '韵律封装理论'],
+  )
 })
 
 await test('逐段生成流水线按片段顺序生成标题与正文', async (): Promise<void> => {

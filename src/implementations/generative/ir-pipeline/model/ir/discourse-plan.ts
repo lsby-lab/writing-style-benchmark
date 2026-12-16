@@ -1,5 +1,5 @@
-import { 话语计划传输Schema, type 时体状态, type 话语计划传输数据 } from '../planning/discourse-schema.js'
 import { 内容模型, type 事件, type 原子命题, type 时间范围, type 话语实体 } from './content-model.js'
+import { 话语计划传输Schema, type 时体状态, type 话语计划传输数据 } from './discourse-schema.js'
 import { 规划错误, type 规划问题 } from './plan-errors.js'
 
 export type 时间参照 = Readonly<{ 时间范围: 时间范围; 参照事件: 事件 | null }>

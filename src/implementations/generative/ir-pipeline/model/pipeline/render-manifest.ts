@@ -1,62 +1,62 @@
-import type { 命题提及, 话语片段 } from '../domain/discourse-plan.js'
-import type { 命题算子, 形式化IR } from '../domain/ir.js'
-import { 题元角色Schema } from '../planning/content-schema.js'
+import { 题元角色Schema } from '../ir/content-schema.js'
+import type { 命题提及, 话语片段 } from '../ir/discourse-plan.js'
+import type { 命题算子, 完整IR } from '../ir/ir.js'
 
 function 格式化算子辖域(算子: readonly 命题算子[]): string {
   if (算子.length === 0) return '直接肯定'
   return `算子由外到内=[${算子.join(' → ')}]（否定→必然表示并非必然，必然→否定表示一定不）`
 }
 
-function 编译提及(ir: 形式化IR, 提及: 命题提及, 前文实体: ReadonlySet<string>): string {
-  let 注解 = ir.获得提及注解(提及)
-  let 裁剪 = 注解.信息裁剪
-  if (裁剪?.保留该提及 === false) return `- 提及 ${提及.key}：本次省略，事件与命题事实保持不变`
-  if (
-    裁剪 === undefined ||
-    注解.词汇映射 === undefined ||
-    注解.言语行为 === undefined ||
-    注解.礼貌策略 === undefined ||
-    注解.韵律封装 === undefined
-  ) {
+function 编译提及(ir: 完整IR, 提及: 命题提及, 前文实体: ReadonlySet<string>): string {
+  let 裁剪 = ir.信息裁剪.get(提及)
+  if (裁剪 === undefined) throw new Error(`提及 ${提及.key} 缺少信息裁剪注解`)
+  if (裁剪.保留该提及 === false) return `- 提及 ${提及.key}：本次省略，事件与命题事实保持不变`
+
+  let 词汇 = ir.词汇映射.get(提及)
+  let 行为 = ir.言语行为.get(提及)
+  let 礼貌 = ir.礼貌策略.get(提及)
+  let 韵律 = ir.韵律封装.get(提及)
+  if (词汇 === undefined || 行为 === undefined || 礼貌 === undefined || 韵律 === undefined) {
     throw new Error(`提及 ${提及.key} 缺少渲染必需的表达注解`)
   }
-  let 内容 = ir.获得内容()
+
   let 命题 = 提及.命题
-  let 语义 = 内容.获得命题语义(命题)
-  let 时间 = ir.获得话语().获得提及时间参照(提及)
-  let 事件 = 内容.获得命题事件(命题)
+  let 语义 = ir.内容.获得命题语义(命题)
+  let 时间 = ir.话语.获得提及时间参照(提及)
+  let 事件 = ir.内容.获得命题事件(命题)
   let 论元: string[] = []
   for (let 角色 of 题元角色Schema.options) {
     let 实体 = 语义.论元表[角色]
     if (实体 === undefined) continue
-    let 名称 = 注解.词汇映射.实体目标词表.get(实体) ?? 实体.概念原型
+    let 名称 = 词汇.实体目标词表.get(实体) ?? 实体.概念原型
     let 省略提示 = 裁剪.省略题元列表.includes(角色) || 前文实体.has(实体.key) ? '（指代对象保持一致，可承前省略）' : ''
     论元.push(`${角色}=${名称}[${实体.key}]${省略提示}`)
   }
-  let 韵律 = 注解.韵律封装
+
   let 韵律说明 = [
     `典型句长=${韵律.目标字数区间.join('～')}`,
     `句首=${韵律.句首挂件 ?? '自然起句'}`,
     `句尾=${韵律.句尾助词 ?? '自然收句'}`,
     `标点=${韵律.结尾标点}`,
   ].join('，')
+
   return [
     `- 提及 ${提及.key}：命题=${命题.key}，事件=${事件?.key ?? 命题.类型}，用途=${提及.叙述用途}，相对被谈时间参照的时体=${提及.时体}`,
     `  时间视角=${提及.时间视角.类型}；被谈时间=${时间.时间范围.key}；参照事件=${时间.参照事件?.key ?? '静态参照'}`,
     `  呈现阶段=${提及.呈现阶段}；时体描述相对时间，阶段独立描述起始、持续或完成。`,
-    ...(ir.获得话语().是局部回望(提及)
+    ...(ir.话语.是局部回望(提及)
       ? ['  本次须交代局部回望的时间转换，表达结束后回到本片段主参照；不推动主线事件进度。']
       : []),
-    `  ${格式化算子辖域(命题.算子)}；${注解.词汇映射.谓词目标词 ?? 语义.谓词}(${论元.join(', ')})`,
-    `  言语行为=${JSON.stringify(注解.言语行为)}；礼貌=${JSON.stringify(注解.礼貌策略)}；韵律=${韵律说明}`,
+    `  ${格式化算子辖域(命题.算子)}；${词汇.谓词目标词 ?? 语义.谓词}(${论元.join(', ')})`,
+    `  言语行为=${JSON.stringify(行为)}；礼貌=${JSON.stringify(礼貌)}；韵律=${韵律说明}`,
     ...(裁剪.并入目标提及 === null ? [] : [`  内容并入提及 ${裁剪.并入目标提及.key}`]),
   ].join('\n')
 }
 
-function 编译全局约束(ir: 形式化IR): string[] {
-  let 内容 = ir.获得内容().导出快照()
-  let 话语 = ir.获得话语().导出快照()
-  let 语境 = ir.获得语境()
+function 编译全局约束(ir: 完整IR): string[] {
+  let 内容 = ir.内容.导出快照()
+  let 话语 = ir.话语.导出快照()
+  let 语境 = ir.语境
   return [
     `【交际语境】话题=${语境.语场话题}，媒介=${语境.语式媒介}，权力差=${语境.权力差}，社交距离=${语境.社交距离}`,
     '【事件核心事实与时间约束】',
@@ -78,34 +78,33 @@ function 编译全局约束(ir: 形式化IR): string[] {
   ]
 }
 
-function 编译片段清单(ir: 形式化IR, 片段: 话语片段): string[] {
+function 编译片段清单(ir: 完整IR, 片段: 话语片段): string[] {
   let 行 = [
     `【片段 ${片段.key}】主时间范围=${片段.时间范围.key}，参照事件=${片段.参照事件?.key ?? '本范围的静态描述'}，视角=${片段.视角主体.概念原型}[${片段.视角主体.key}]`,
     `进入方式=${JSON.stringify(片段.进入方式)}`,
   ]
   let 前文实体 = new Set<string>()
   for (let 提及 of 片段.提及列表) {
-    let 局部 = ir.获得话语().是局部回望(提及)
+    let 局部 = ir.话语.是局部回望(提及)
     行.push(编译提及(ir, 提及, 局部 ? new Set() : 前文实体))
-    if (局部 === false && ir.获得提及注解(提及).信息裁剪?.保留该提及 === true) {
-      前文实体 = new Set(Object.values(ir.获得内容().获得命题语义(提及.命题).论元表).map((实体) => 实体.key))
+    let 裁剪 = ir.信息裁剪.get(提及)
+    if (局部 === false && 裁剪?.保留该提及 === true) {
+      前文实体 = new Set(Object.values(ir.内容.获得命题语义(提及.命题).论元表).map((实体) => 实体.key))
     }
   }
   return 行
 }
 
-/** 将唯一核心事实、主线与局部时间参照编译为逐片段的正文约束。 */
-export function 编译IR渲染清单(ir: 形式化IR): string {
-  ir.校验表达覆盖()
+/** 将完整 IR 编译为逐片段的正文渲染清单。 */
+export function 编译IR渲染清单(ir: 完整IR): string {
   let 行 = 编译全局约束(ir)
-  for (let 片段 of ir.获得话语().获得片段列表()) {
+  for (let 片段 of ir.话语.获得片段列表()) {
     行.push(...编译片段清单(ir, 片段))
   }
   return 行.join('\n')
 }
 
 /** 为逐段生成策略编译单个片段的渲染约束与全局背景。 */
-export function 编译单片段渲染清单(ir: 形式化IR, 片段: 话语片段): string {
-  ir.校验表达覆盖()
+export function 编译单片段渲染清单(ir: 完整IR, 片段: 话语片段): string {
   return [...编译全局约束(ir), ...编译片段清单(ir, 片段)].join('\n')
 }

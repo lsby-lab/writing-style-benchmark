@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { 内容模型 } from '../model/domain/content-model.js'
-import { 构造候选示例 } from '../test-support/candidate-cases.js'
+import { 内容模型 } from '../model/ir/content-model.js'
+import { 构造完整IR示例 } from '../test-support/candidate-cases.js'
 
 await test('时间参照查询覆盖子范围、隔离返回集合并拒绝其他内容的同名范围', (): void => {
-  let 原内容 = 构造候选示例().ir.获得内容()
+  let 原内容 = 构造完整IR示例().ir.内容
   let 数据 = 原内容.导出快照()
   数据.时间范围列表.push({ key: 'life', 说明: '包含现在的人生' }, { key: 'other', 说明: '无关时期' })
   数据.范围包含.push({ 外key: 'life', 内key: 'now' })

@@ -1,7 +1,7 @@
-import { 内容传输Schema, type 内容传输数据, type 命题算子, type 题元角色 } from '../planning/content-schema.js'
+import { 内容传输Schema, type 内容传输数据, type 命题算子, type 题元角色 } from './content-schema.js'
 import { 规划错误, type 规划问题 } from './plan-errors.js'
 
-export type { 命题算子, 时体状态, 题元角色 } from '../planning/content-schema.js'
+export type { 命题算子, 时体状态, 题元角色 } from './content-schema.js'
 export type 话语实体 = Readonly<{ key: string; 概念原型: string; 实体类别: '人称' | '事物' | '抽象概念' | '事件' }>
 export type 时间范围 = Readonly<{ key: string; 说明: string }>
 export type 命题语义 = Readonly<{ 谓词: string; 论元表: Readonly<Partial<Record<题元角色, 话语实体>>> }>

@@ -1,0 +1,102 @@
+import type { 内容模型, 话语实体, 题元角色 } from './content-model.js'
+import type { 命题提及, 话语计划 } from './discourse-plan.js'
+
+export type { 原子命题, 命题算子, 时体状态, 话语实体, 题元角色 } from './content-model.js'
+
+export type 交际语境 = Readonly<{
+  语场话题: string
+  语式媒介: '即时对话' | '短评吐槽' | '正式长文' | '独白'
+  说话人: 话语实体
+  听话人: 话语实体
+  权力差: number
+  社交距离: number
+}>
+
+export type 信息裁剪注解 = Readonly<{
+  保留该提及: boolean
+  省略题元列表: readonly 题元角色[]
+  并入目标提及: 命题提及 | null
+}>
+
+export type 言语行为注解 =
+  | Readonly<{ 行为: '断言'; 确定度: number }>
+  | Readonly<{ 行为: '质问'; 针对题元: 题元角色; 挑衅度: number }>
+  | Readonly<{ 行为: '祈使'; 强迫度: number }>
+  | Readonly<{ 行为: '感叹'; 情绪极性: '正面' | '负面' | '惊讶' }>
+  | Readonly<{ 行为: '反讽'; 字面反转: true }>
+
+export type 礼貌策略注解 = Readonly<{
+  面子威胁度: '低' | '中' | '高'
+  策略: '直接无缓冲' | '正礼貌拉近' | '负礼貌退让' | '隐晦暗示' | '嘴硬缓冲'
+}>
+
+export type 词汇映射注解 = Readonly<{ 谓词目标词: string | null; 实体目标词表: ReadonlyMap<话语实体, string> }>
+
+export type 韵律封装注解 = Readonly<{
+  句首挂件: string | null
+  句尾助词: string | null
+  目标字数区间: readonly [number, number]
+  结尾标点: '。' | '.' | '？' | '！' | '……' | ''
+}>
+
+export type 基础IR = Readonly<{
+  原始任务: string
+  提示任务: string
+  题目类型: 'article' | 'rewrite' | 'dialogue'
+  语境: 交际语境
+}>
+
+export type 完整IR = 基础IR &
+  Readonly<{
+    内容: 内容模型
+    话语: 话语计划
+    礼貌策略: ReadonlyMap<命题提及, 礼貌策略注解>
+    言语行为: ReadonlyMap<命题提及, 言语行为注解>
+    信息裁剪: ReadonlyMap<命题提及, 信息裁剪注解>
+    词汇映射: ReadonlyMap<命题提及, 词汇映射注解>
+    韵律封装: ReadonlyMap<命题提及, 韵律封装注解>
+  }>
+
+/**
+ * 行多态叠加辅助：将理论产出的新增能力与现有中间表示不可变合并。
+ * 使用 Omit<基础, keyof 新增> & 新增 以支持安全的中间字段更新与类型收窄。
+ */
+export function 叠加IR<基础 extends Record<string, unknown>, 新增 extends Record<string, unknown>>(
+  当前IR: 基础,
+  新增部分: 新增,
+): Omit<基础, keyof 新增> & 新增 {
+  return { ...当前IR, ...新增部分 } as Omit<基础, keyof 新增> & 新增
+}
+
+/** 导出完整IR的可序列化快照，供调试记录与结果复现使用。 */
+export function 导出IR快照(ir: Partial<完整IR> & 基础IR): unknown {
+  let 提及列表 = ir.话语?.获得提及列表() ?? []
+  return {
+    模型版本: 4,
+    语境: structuredClone(ir.语境),
+    内容: ir.内容?.导出快照() ?? null,
+    话语: ir.话语?.导出快照() ?? null,
+    提及注解: 提及列表.map((提及) => {
+      let 裁剪 = ir.信息裁剪?.get(提及)
+      let 词汇 = ir.词汇映射?.get(提及)
+      return {
+        提及key: 提及.key,
+        命题key: 提及.命题.key,
+        礼貌策略: ir.礼貌策略?.get(提及) ?? null,
+        言语行为: ir.言语行为?.get(提及) ?? null,
+        信息裁剪:
+          裁剪 === undefined
+            ? null
+            : { ...裁剪, 省略题元列表: [...裁剪.省略题元列表], 并入目标提及: 裁剪.并入目标提及?.key ?? null },
+        词汇映射:
+          词汇 === undefined
+            ? null
+            : {
+                谓词目标词: 词汇.谓词目标词,
+                实体目标词表: [...词汇.实体目标词表].map(([实体, 目标词]) => ({ 实体key: 实体.key, 目标词 })),
+              },
+        韵律封装: ir.韵律封装?.get(提及) ?? null,
+      }
+    }),
+  }
+}

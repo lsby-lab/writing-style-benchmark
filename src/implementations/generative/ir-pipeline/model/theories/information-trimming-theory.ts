@@ -1,0 +1,132 @@
+import { z } from 'zod'
+import type { 内容模型, 题元角色 } from '../ir/content-model.js'
+import { 题元角色Schema } from '../ir/content-schema.js'
+import type { 命题提及, 话语计划 } from '../ir/discourse-plan.js'
+import type { 信息裁剪注解, 言语行为注解 } from '../ir/ir.js'
+import type { 风格参数配置 } from '../runtime/config.js'
+import { 语言学理论, type 模型调用器 } from './theory-types.js'
+
+export type 信息裁剪理论输入 = Readonly<{
+  内容: 内容模型
+  话语: 话语计划
+  言语行为: ReadonlyMap<命题提及, 言语行为注解>
+}>
+export type 信息裁剪理论配置 = Readonly<{ 风格: 风格参数配置; 模型: 模型调用器 }>
+export type 信息裁剪理论产出 = Readonly<{ 信息裁剪: ReadonlyMap<命题提及, 信息裁剪注解> }>
+export type 信息裁剪决策项 = Readonly<{
+  提及: 命题提及
+  保留该提及: boolean
+  省略题元列表: readonly 题元角色[]
+  并入目标提及key: string | null
+}>
+
+let 信息裁剪决策Schema = z
+  .object({
+    提及决策: z
+      .array(
+        z
+          .object({
+            提及key: z.string().trim().min(1),
+            保留该提及: z.boolean(),
+            省略题元列表: z.array(题元角色Schema),
+            并入目标提及key: z.string().trim().min(1).nullable(),
+          })
+          .strict(),
+      )
+      .min(1),
+  })
+  .strict()
+
+/**
+ * 信息裁剪理论依据省力与关联原则决定题元省略与同片段句法合并。
+ * 它内部封装了目标风格参数、模型调用器以及命题覆盖、无环合并等核心不变量校验。
+ * 对外能够结合上游言语行为约束生成并校验安全的信息裁剪映射表。
+ */
+export class 信息裁剪理论 extends 语言学理论<信息裁剪理论输入, 信息裁剪理论产出> {
+  /**
+   * 依据结构化决策构造信息裁剪表，并严格守住两项领域不变量：
+   * 1. 省略题元必须属于原命题论元且不重复；
+   * 2. 同片段合并不得成环、目标与自身均须保留，且内容中每条命题至少保留一次有效提及。
+   */
+  public static 从决策构造表(
+    内容: 内容模型,
+    话语: 话语计划,
+    决策列表: readonly 信息裁剪决策项[],
+  ): ReadonlyMap<命题提及, 信息裁剪注解> {
+    let 裁剪表 = new Map<命题提及, 信息裁剪注解>()
+    for (let 项 of 决策列表) {
+      if (裁剪表.has(项.提及)) throw new Error(`重复的信息裁剪决策：${项.提及.key}`)
+      let 论元表 = 内容.获得命题语义(项.提及.命题).论元表
+      let 已省略 = new Set<题元角色>()
+      for (let 角色 of 项.省略题元列表) {
+        if (论元表[角色] === undefined || 已省略.has(角色)) {
+          throw new Error(`提及 ${项.提及.key} 有无效或重复的省略题元`)
+        }
+        已省略.add(角色)
+      }
+      let 并入目标提及 = 项.并入目标提及key === null ? null : 话语.获得提及(项.并入目标提及key)
+      裁剪表.set(项.提及, { 保留该提及: 项.保留该提及, 省略题元列表: [...项.省略题元列表], 并入目标提及 })
+    }
+
+    let 覆盖 = new Set<string>()
+    for (let 提及 of 话语.获得提及列表()) {
+      let 裁剪 = 裁剪表.get(提及)
+      if (裁剪 === undefined) throw new Error(`缺少提及 ${提及.key} 的信息裁剪决策`)
+      if (裁剪.保留该提及) 覆盖.add(提及.命题.key)
+      let 已访问 = new Set<命题提及>([提及])
+      let 当前 = 提及
+      let 目标 = 裁剪.并入目标提及
+      while (目标 !== null) {
+        if (已访问.has(目标)) throw new Error(`提及 ${提及.key} 的合并形成环`)
+        if (话语.获得所属片段(当前) !== 话语.获得所属片段(目标)) throw new Error('提及只能在同一片段内合并')
+        let 目标裁剪 = 裁剪表.get(目标)
+        if (目标裁剪 === undefined || 目标裁剪.保留该提及 === false) throw new Error('合并目标提及必须保留')
+        if (裁剪.保留该提及 === false) throw new Error('合并的提及必须保留其内容')
+        已访问.add(目标)
+        当前 = 目标
+        目标 = 目标裁剪.并入目标提及
+      }
+    }
+    for (let 命题 of 内容.获得命题列表()) {
+      if (覆盖.has(命题.key) === false) throw new Error(`裁剪导致命题 ${命题.key} 的全部提及丢失`)
+    }
+    return 裁剪表
+  }
+  public readonly 名称 = '信息裁剪理论'
+  private readonly 风格: 风格参数配置
+  private readonly 模型: 模型调用器
+
+  public constructor(配置: 信息裁剪理论配置) {
+    super()
+    this.风格 = 配置.风格
+    this.模型 = 配置.模型
+  }
+
+  public async 应用(ir: 信息裁剪理论输入): Promise<信息裁剪理论产出> {
+    let 语力摘要 = ir.话语.获得提及列表().map((提及) => ({ 提及key: 提及.key, 言语行为: ir.言语行为.get(提及) }))
+    let 提示 = [
+      `目标风格：${JSON.stringify(this.风格)}`,
+      `内容：${JSON.stringify(ir.内容.导出快照())}`,
+      `话语计划：${JSON.stringify(ir.话语.导出快照())}`,
+      `上游言语行为约束：${JSON.stringify(语力摘要)}`,
+      '为每个提及key决定保留开关、省略题元列表与同片段并入目标。须保留每个命题至少一次有效提及；没有合并时并入目标填 null。',
+      `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(信息裁剪决策Schema))}`,
+    ].join('\n')
+
+    let 响应 = await this.模型.调用JSON(
+      '信息裁剪决策',
+      '你是信息裁剪决策器，只输出每次提及的省略与合并参数。',
+      提示,
+      信息裁剪决策Schema,
+    )
+    let 决策项 = 响应.提及决策.map(
+      (项): 信息裁剪决策项 => ({
+        提及: ir.话语.获得提及(项.提及key),
+        保留该提及: 项.保留该提及,
+        省略题元列表: 项.省略题元列表,
+        并入目标提及key: 项.并入目标提及key,
+      }),
+    )
+    return { 信息裁剪: 信息裁剪理论.从决策构造表(ir.内容, ir.话语, 决策项) }
+  }
+}

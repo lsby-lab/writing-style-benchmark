@@ -25,7 +25,7 @@ function 汇总模型用量(详情: 流水线调试详情): {
   return { 调用次数: 详情.模型调用列表.length, 模型总耗时毫秒, 按阶段统计 }
 }
 
-/** 将 IR 流水线的运行参数、中间产物、节点轨迹与完整模型调用写入基线目录。 */
+/** 将 IR 流水线的运行参数、理论轨迹、最终 IR 快照与完整模型调用写入基线目录。 */
 export async function 保存流水线中间记录(基线目录: string, 详情: 流水线调试详情): Promise<void> {
   let 输出目录 = path.join(基线目录, 'ir-pipeline')
   await mkdir(输出目录, { recursive: true })
@@ -41,12 +41,9 @@ export async function 保存流水线中间记录(基线目录: string, 详情: 
       模型统计: 汇总模型用量(详情),
       错误: 详情.错误 ?? null,
     }),
-    写入JSON文件(path.join(输出目录, 'content-model.json'), { 内容: 详情.内容记录, 初始IR记录: 详情.初始IR记录 }),
-    写入JSON文件(path.join(输出目录, 'discourse-plan.json'), 详情.话语计划),
-    写入JSON文件(path.join(输出目录, 'pragmatic-decisions.json'), {
-      语用决策: 详情.语用决策,
-      节点轨迹列表: 详情.节点轨迹列表,
-      最终注解快照: 详情.最终注解快照,
+    写入JSON文件(path.join(输出目录, 'ir-snapshot.json'), {
+      理论轨迹列表: 详情.理论轨迹列表,
+      最终IR快照: 详情.最终IR快照,
     }),
     writeFile(path.join(输出目录, 'render-manifest.txt'), 详情.渲染清单, 'utf8'),
     写入JSON文件(path.join(输出目录, 'llm-calls.json'), 详情.模型调用列表),

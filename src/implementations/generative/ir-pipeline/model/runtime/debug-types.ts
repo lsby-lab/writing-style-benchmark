@@ -13,13 +13,7 @@ export type 模型调用记录 = {
   解析错误?: string | undefined
 }
 
-export type 流水线节点轨迹 = {
-  节点id: string
-  读取槽位: string[]
-  写入槽位: string
-  耗时毫秒: number
-  提及槽位快照: Array<{ 提及key: string; 命题key: string; 槽位值: unknown }>
-}
+export type 理论执行轨迹 = { 理论名称: string; 耗时毫秒: number }
 
 export type 流水线调试详情 = {
   状态: 'completed' | 'failed'
@@ -28,12 +22,8 @@ export type 流水线调试详情 = {
   总耗时毫秒: number
   写作任务: string
   运行参数: { 模型: Omit<IR流水线模型配置, '密钥'> & { 密钥已配置: boolean }; 风格参数: 风格参数配置 }
-  内容记录: unknown
-  话语计划: unknown
-  初始IR记录: unknown
-  语用决策: unknown
-  节点轨迹列表: 流水线节点轨迹[]
-  最终注解快照: unknown
+  理论轨迹列表: 理论执行轨迹[]
+  最终IR快照: unknown
   渲染清单: string
   最终正文: string | null
   模型调用列表: 模型调用记录[]

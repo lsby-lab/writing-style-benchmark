@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { 内容模型 } from '../model/domain/content-model.js'
-import { 话语计划 } from '../model/domain/discourse-plan.js'
-import { 规划错误 } from '../model/domain/plan-errors.js'
-import type { 话语计划传输数据 } from '../model/planning/discourse-schema.js'
+import { 内容模型 } from '../model/ir/content-model.js'
+import { 话语计划 } from '../model/ir/discourse-plan.js'
+import type { 话语计划传输数据 } from '../model/ir/discourse-schema.js'
+import { 规划错误 } from '../model/ir/plan-errors.js'
 
 type 片段 = 话语计划传输数据['片段列表'][number]
 function 内容(): 内容模型 {
