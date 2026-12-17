@@ -116,7 +116,31 @@ export class 信息裁剪理论 extends 语言学理论<信息裁剪理论输入
   }
 
   public async 应用(ir: 信息裁剪理论输入): Promise<信息裁剪理论产出> {
-    let 语力摘要 = ir.话语.获得提及列表().map((提及) => ({ 提及key: 提及.key, 言语行为: ir.言语行为.get(提及) }))
+    let 命题出现次数 = new Map<string, number>()
+    for (let 提及 of ir.话语.获得提及列表()) {
+      命题出现次数.set(提及.命题.key, (命题出现次数.get(提及.命题.key) ?? 0) + 1)
+    }
+    let 预计算约束: Array<Record<string, unknown>> = []
+    for (let 片段 of ir.话语.获得片段列表()) {
+      let 片段前文实体 = new Set<string>()
+      let 同片段提及keys = 片段.提及列表.map((项) => 项.key)
+      for (let 提及 of 片段.提及列表) {
+        let 论元表 = ir.内容.获得命题语义(提及.命题).论元表
+        let 可承前省略题元候选 = (Object.entries(论元表) as Array<[题元角色, { key: string } | undefined]>)
+          .filter(([, 实体]) => 实体 !== undefined && 片段前文实体.has(实体.key))
+          .map(([角色]) => 角色)
+        for (let 实体 of Object.values(论元表)) {
+          片段前文实体.add(实体.key)
+        }
+        预计算约束.push({
+          提及key: 提及.key,
+          言语行为: ir.言语行为.get(提及),
+          必须保留: (命题出现次数.get(提及.命题.key) ?? 0) <= 1,
+          可承前省略题元候选,
+          同片段可并入目标候选: 同片段提及keys.filter((key) => key !== 提及.key),
+        })
+      }
+    }
     let 省略指导 =
       this.参数.省略倾向 === '尽量保留完整'
         ? '省略倾向为「尽量保留完整」：尽量保留各命题提及与题元论元，减少省略。'
@@ -134,12 +158,12 @@ export class 信息裁剪理论 extends 语言学理论<信息裁剪理论输入
       `信息裁剪参数：${JSON.stringify(this.参数)}`,
       `内容：${JSON.stringify(ir.内容.导出快照())}`,
       `话语计划：${JSON.stringify(ir.话语.导出快照())}`,
-      `上游言语行为约束：${JSON.stringify(语力摘要)}`,
+      `上游言语行为与预计算裁剪边界：${JSON.stringify(预计算约束)}`,
       省略指导,
       合并指导,
       '【理论原理与工程适配说明】',
       '1. 本模块对应经典 NLG 流水线中的「句子聚合（Sentence Aggregation）」与「零形回指/论元省略（Ellipsis）」，设计动机参考 Zipf 省力原则与 Sperber & Wilson 关联理论（删去可从上文直接恢复的冗余信息，保留核心信息增量）。',
-      '2. 工程控制：通过「保留该提及」「省略题元列表」和「并入目标提及key」调控句法紧凑度，同时确保原内容中每条命题至少保留一次有效提及、同片段合并不得成环。',
+      '2. 确定性减负说明：系统已为你算好每条提及的「必须保留」（唯一提及不可删）、「可承前省略题元候选」（仅限同片段前文已出场的实体）及「同片段可并入目标候选」。请依据文风节奏在这些合法候选中做灵魂取舍。',
       '为每个提及key决定保留开关、省略题元列表与同片段并入目标。须保留每个命题至少一次有效提及；没有合并时并入目标填 null。',
       `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(信息裁剪决策Schema))}`,
     ].join('\n')
