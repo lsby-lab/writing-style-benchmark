@@ -35,14 +35,23 @@ export async function 创建生成服务(实现们: readonly 生成实现[], 仓
     'generate_text',
     {
       description: '按生成实现和当前写作任务直接生成带风格的正文。',
-      inputSchema: z.strictObject({ implementation: z.string().trim().min(1), task: z.string().trim().min(1) }),
+      inputSchema: z.strictObject({
+        implementation: z.string().trim().min(1),
+        task: z.string().trim().min(1),
+        kind: z.enum(['article', 'rewrite', 'dialogue']).optional(),
+      }),
       annotations: { readOnlyHint: true },
     },
-    async ({ implementation, task }): Promise<CallToolResult> => {
+    async ({ implementation, task, kind }): Promise<CallToolResult> => {
       let 实现 = 注册实现.find((候选) => 候选.名称 === implementation)
       if (实现 === undefined)
         return { isError: true, content: [{ type: 'text', text: `未知生成实现：${implementation}` }] }
-      let 正文 = await 实现.生成正文({ 写作任务: task })
+      let 正文 = await 实现.生成正文({
+        写作任务: task,
+        ...(kind !== undefined
+          ? { 题目: { id: 'MCP', title: 'MCP生成任务', kind, input: task, min: 1, max: 10000 } }
+          : {}),
+      })
       return { content: [{ type: 'text', text: 正文 }] }
     },
   )

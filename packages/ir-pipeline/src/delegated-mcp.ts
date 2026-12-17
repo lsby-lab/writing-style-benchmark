@@ -58,14 +58,24 @@ export class 反向委托IR写作MCP服务 {
           '启动受控写作会话（工作流：调用 ir_start -> 按返回的说明书与 jsonSchema 推理并反复调用 ir_submit 提交 -> 直到 status 为 completed 输出 text）。当用户提到人设、语气、句长、修饰克制度、叙事视角或用词风格要求时，请一并映射填入 style 参数（由各理论独立参数自动拼装）。',
         inputSchema: z.strictObject({
           task: z.string().trim().min(1).describe('用户的完整写作任务描述（含题材、要求与字数等）'),
+          kind: z
+            .enum(['article', 'rewrite', 'dialogue'])
+            .optional()
+            .describe(
+              '可选的任务类型（article=写作，rewrite=改写/重写/去AI味，dialogue=对话回复）；省略时根据 task 自动推断',
+            ),
           style: 可选风格参数Schema
             .optional()
             .describe('从用户自然语言中提取的风格参数，各理论字段均为可选，未提及字段可省略'),
         }),
       },
-      async ({ task, style }): Promise<CallToolResult> => {
+      async ({ task, kind, style }): Promise<CallToolResult> => {
         this.清理过期会话()
-        let { 会话, 结果 } = await IR写作会话.启动({ 写作任务: task, 风格: style })
+        let { 会话, 结果 } = await IR写作会话.启动({
+          写作任务: task,
+          风格: style,
+          ...(kind !== undefined ? { 题目: { kind } } : {}),
+        })
         this.会话表.set(会话.会话id, { 会话, 最后活跃毫秒: Date.now() })
         return 格式化工具结果(结果)
       },

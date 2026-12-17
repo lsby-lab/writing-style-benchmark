@@ -26,7 +26,9 @@ export type 理论执行器 = <
 /** 根据显式题目类型或任务文本推断作品类型。 */
 export function 推断题目类型(写作任务: string, 题目?: { kind: 题目类型 }): 题目类型 {
   if (题目 !== undefined) return 题目.kind
-  return 写作任务.includes('对话') ? 'dialogue' : 'article'
+  if (写作任务.includes('对话')) return 'dialogue'
+  if (/重写|改写|转写|去\s*AI\s*味/i.test(写作任务)) return 'rewrite'
+  return 'article'
 }
 
 function 推断语式媒介(题目类型: 题目类型, 写作任务: string): 交际语境['语式媒介'] {
