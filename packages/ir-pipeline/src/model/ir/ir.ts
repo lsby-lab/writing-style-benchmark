@@ -57,7 +57,6 @@ export type 韵律封装注解 = Readonly<{
   语调单位数: number
   边界调型: '延续调' | '终结调'
   音步策略: '双音节偶步对称' | '自然均衡音步' | '参差口语音步'
-  句首挂件: string | null
   句尾助词: string | null
   目标字数区间: readonly [number, number]
   结尾标点: '。' | '.' | '？' | '！' | '……' | ''

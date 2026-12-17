@@ -36,14 +36,14 @@ export let 人设参数Schema = z
 
 export type 人设参数配置 = z.infer<typeof 人设参数Schema>
 
-export let 排版与修辞参数Schema = z
+export let 成文排版参数Schema = z
   .object({
     输出标题: z.boolean().describe('是否在最终成文中输出标题'),
     段落分隔符: z.string().describe('片段之间的拼接分隔符'),
   })
   .strict()
 
-export type 排版与修辞参数配置 = z.infer<typeof 排版与修辞参数Schema>
+export type 成文排版参数配置 = z.infer<typeof 成文排版参数Schema>
 
 export let 理论参数集Schema = z
   .object({
@@ -69,7 +69,7 @@ export let 风格参数Schema = z
     人设: 人设参数Schema,
     理论: 理论参数集Schema,
     风格例句: z.array(z.string().trim().min(1)).describe('表层渲染例句列表；为空数组时不注入'),
-    排版与修辞: 排版与修辞参数Schema.describe('成文排版格式与表层修辞约束配置'),
+    成文排版: 成文排版参数Schema.describe('成文排版格式与表层修辞约束配置'),
   })
   .strict()
 
