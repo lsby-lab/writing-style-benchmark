@@ -21,8 +21,9 @@ export let 语域理论参数Schema = z
 export type 语域理论参数 = z.infer<typeof 语域理论参数Schema>
 
 /**
- * 语域理论基于系统功能语言学（SFL）语域框架，统一确立语场（话题）、语旨（权力差与社交距离）
- * 与语式（交际媒介），供下游语用理论按需依赖。
+ * 【学术理论】基于 Halliday 系统功能语言学（SFL）的语域理论（Register Theory）。
+ * 对应语域三要素：语场（Field，即语场话题）、语旨（Tenor，即权力差与社交距离）与语式（Mode，即交际媒介），
+ * 为下游语用与词汇模块提供统一的交际语境基座。
  */
 export class 语域理论 extends 语言学理论<语域理论输入, 语域理论产出> {
   public static readonly 参数Schema = 语域理论参数Schema
