@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { 命题提及, 话语计划 } from '../ir/discourse-plan.js'
 import type { 言语行为注解, 评价策略注解, 词汇映射注解, 韵律封装注解 } from '../ir/ir.js'
-import { 语言学理论 } from './theory-types.js'
+import { 语言学理论 } from './type/theory-types.js'
 
 export type 韵律封装理论输入 = Readonly<{
   话语: 话语计划

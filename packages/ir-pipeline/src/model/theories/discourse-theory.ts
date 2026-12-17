@@ -3,7 +3,7 @@ import type { 内容模型 } from '../ir/content-model.js'
 import { 话语计划 } from '../ir/discourse-plan.js'
 import { 话语计划传输Schema } from '../ir/discourse-schema.js'
 import type { 人设参数配置 } from '../runtime/config.js'
-import { 语言学理论, type 模型调用器 } from './theory-types.js'
+import { 语言学理论, type 模型调用器 } from './type/theory-types.js'
 
 export type 话语理论输入 = Readonly<{ 提示任务: string; 内容: 内容模型 }>
 export type 话语理论配置 = Readonly<{ 人设: 人设参数配置; 模型: 模型调用器; 参数?: 话语理论参数 | undefined }>

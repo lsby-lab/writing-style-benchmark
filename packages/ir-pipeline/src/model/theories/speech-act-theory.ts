@@ -1,13 +1,14 @@
 import { z } from 'zod'
 import type { 内容模型 } from '../ir/content-model.js'
 import type { 命题提及, 话语计划 } from '../ir/discourse-plan.js'
-import type { 交际语境, 礼貌策略注解, 言语行为注解 } from '../ir/ir.js'
+import type { 全局人设假设, 礼貌策略注解, 言语行为注解, 语域注解 } from '../ir/ir.js'
 import type { 人设参数配置 } from '../runtime/config.js'
-import { 语言学理论, type 模型调用器 } from './theory-types.js'
+import { 语言学理论, type 模型调用器 } from './type/theory-types.js'
 
 export type 言语行为类型 = 言语行为注解['行为']
 export type 言语行为理论输入 = Readonly<{
-  语境: 交际语境
+  人设: 全局人设假设
+  语域: 语域注解
   内容: 内容模型
   话语: 话语计划
   礼貌策略: ReadonlyMap<命题提及, 礼貌策略注解>
@@ -94,7 +95,7 @@ export class 言语行为理论 extends 语言学理论<言语行为理论输入
     let 提示 = [
       `说话人人设：${JSON.stringify(this.人设)}`,
       `言语行为参数：${JSON.stringify(this.参数)}`,
-      `交际语境：${JSON.stringify(ir.语境)}`,
+      `交际语境：${JSON.stringify({ 人设: ir.人设, 语域: ir.语域 })}`,
       `内容：${JSON.stringify(ir.内容.导出快照())}`,
       `话语计划：${JSON.stringify(ir.话语.导出快照())}`,
       `上游礼貌策略约束：${JSON.stringify(礼貌摘要)}`,

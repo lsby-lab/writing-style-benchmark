@@ -1,4 +1,4 @@
-﻿import { Client, type CallToolResult } from '@modelcontextprotocol/client'
+import { Client, type CallToolResult } from '@modelcontextprotocol/client'
 import { InMemoryTransport } from '@modelcontextprotocol/server'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -18,7 +18,22 @@ await test('反向委托MCP服务支持多步说明书推进、校验打回修�
   await Promise.all([服务.connect(服务端传输), 客户端.connect(客户端传输)])
 
   try {
-    let 第一步 = 解析文本JSON(await 客户端.callTool({ name: 'ir_start', arguments: { task: '写一篇等待。' } }))
+    let 第一步 = 解析文本JSON(
+      await 客户端.callTool({
+        name: 'ir_start',
+        arguments: {
+          task: '写一篇等待。',
+          kind: 'article',
+          style: {
+            人设: { 名称: '冷静观察者', 描述: '冷静克制地观察与记录' },
+            理论: {
+              语域: { 权力差: 0.2, 社交距离: 0.6, 语式媒介: '正式长文' },
+              韵律: { 句长倾向: '短句为主', 典型句长区间: [8, 18], 偏好结尾标点: '。' },
+            },
+          },
+        },
+      }),
+    )
     assert.equal(第一步.status, 'awaiting_input')
     assert.equal(第一步.step, '事件内容规划')
     let sessionId = 第一步.sessionId
@@ -134,7 +149,26 @@ await test('反向委托MCP服务支持多步说明书推进、校验打回修�
         },
       }),
     )
-    assert.equal(裁剪结果.step, '词汇映射决策')
+    assert.equal(裁剪结果.step, '修辞扩展决策')
+
+    let 扩展结果 = 解析文本JSON(
+      await 客户端.callTool({
+        name: 'ir_submit',
+        arguments: { sessionId, payload: { 提及决策: [{ 提及key: 'm', 核心性: '主干核心', 卫星列表: [] }] } },
+      }),
+    )
+    assert.equal(扩展结果.step, '信息结构决策')
+
+    let 信息结构结果 = 解析文本JSON(
+      await 客户端.callTool({
+        name: 'ir_submit',
+        arguments: {
+          sessionId,
+          payload: { 提及决策: [{ 提及key: 'm', 焦点类型: '平铺信息焦点', 预设依据: null, 信息包装: '新信息引入' }] },
+        },
+      }),
+    )
+    assert.equal(信息结构结果.step, '词汇映射决策')
 
     let 词汇结果 = 解析文本JSON(
       await 客户端.callTool({

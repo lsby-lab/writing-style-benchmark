@@ -38,7 +38,7 @@ export async function 创建生成服务(实现们: readonly 生成实现[], 仓
       inputSchema: z.strictObject({
         implementation: z.string().trim().min(1),
         task: z.string().trim().min(1),
-        kind: z.enum(['article', 'rewrite', 'dialogue']).optional(),
+        kind: z.enum(['article', 'rewrite', 'dialogue']),
       }),
       annotations: { readOnlyHint: true },
     },
@@ -48,9 +48,7 @@ export async function 创建生成服务(实现们: readonly 生成实现[], 仓
         return { isError: true, content: [{ type: 'text', text: `未知生成实现：${implementation}` }] }
       let 正文 = await 实现.生成正文({
         写作任务: task,
-        ...(kind !== undefined
-          ? { 题目: { id: 'MCP', title: 'MCP生成任务', kind, input: task, min: 1, max: 10000 } }
-          : {}),
+        题目: { id: 'MCP', title: 'MCP生成任务', kind, input: task, min: 1, max: 10000 },
       })
       return { content: [{ type: 'text', text: 正文 }] }
     },

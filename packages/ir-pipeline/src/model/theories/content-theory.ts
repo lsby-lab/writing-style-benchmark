@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { 内容模型 } from '../ir/content-model.js'
 import { 内容传输Schema } from '../ir/content-schema.js'
-import { 语言学理论, type 模型调用器 } from './theory-types.js'
+import { 语言学理论, type 模型调用器 } from './type/theory-types.js'
 
 export type 内容理论输入 = Readonly<{ 提示任务: string; 题目类型?: 'article' | 'rewrite' | 'dialogue' | undefined }>
 export type 内容理论配置 = Readonly<{ 模型: 模型调用器; 参数?: 内容理论参数 | undefined }>

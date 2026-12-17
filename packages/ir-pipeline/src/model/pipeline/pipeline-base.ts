@@ -6,25 +6,22 @@ import { 叠加IR, 导出IR快照, type 基础IR, type 完整IR } from '../ir/ir
 import { 规划错误 } from '../ir/plan-errors.js'
 import {
   脱敏流水线配置,
-  默认模型配置,
-  默认风格参数,
+  风格参数Schema,
   type IR流水线配置,
   type 可序列化IR流水线配置,
   type 风格参数配置,
 } from '../runtime/config.js'
 import type { 模型调用记录, 流水线调试详情, 理论执行轨迹 } from '../runtime/debug-types.js'
-import type { 模型调用器, 模型调用选项, 语言学理论 } from '../theories/theory-types.js'
-import { 构建完整IR as 执行IR规划主干, 推断题目类型, 构造基础IR } from './ir-planner.js'
+import type { 模型调用器, 模型调用选项, 语言学理论 } from '../theories/type/theory-types.js'
+import { 构造基础IR } from './ir-planner.js'
 
 export type IR写作输入 = {
   写作任务: string
   记录目录?: string | undefined
-  题目?: { kind: 'article' | 'rewrite' | 'dialogue' } | undefined
+  题目: { kind: 'article' | 'rewrite' | 'dialogue' }
 }
 
 export type 流水线运行状态 = {
-  客户端: OpenAI
-  模型名称: string
   模型调用器: 模型调用器
   风格: 风格参数配置
   题目类型: 'article' | 'rewrite' | 'dialogue'
@@ -123,15 +120,31 @@ export abstract class IR流水线基类 {
   public readonly 配置: 可序列化IR流水线配置
   protected readonly 完整配置: IR流水线配置
 
-  public constructor(配置: IR流水线配置 = {}) {
-    this.完整配置 = 配置
-    this.配置 = 脱敏流水线配置(配置)
+  public constructor(配置: IR流水线配置) {
+    this.完整配置 = { ...配置, 风格参数: 风格参数Schema.parse(配置.风格参数) }
+    this.配置 = 脱敏流水线配置(this.完整配置)
   }
 
   public async 生成正文(输入: IR写作输入): Promise<string> {
+    let 模型配置 = this.完整配置.模型
+    if (模型配置 === undefined) {
+      throw new Error('直接调用流水线生成正文时必须显式提供模型配置')
+    }
     let 开始时间戳 = Date.now()
     let 开始时间 = new Date(开始时间戳).toISOString()
+    let 客户端 = new OpenAI({ apiKey: 模型配置.密钥, baseURL: 模型配置.地址, dangerouslyAllowBrowser: true })
+    let 模型名称 = 模型配置.模型
     let 状态 = this.初始化运行状态(输入)
+    状态.模型调用器 = {
+      调用JSON: <T>(
+        阶段: string,
+        系统提示: string,
+        用户提示: string,
+        schema: z.ZodType<T>,
+        选项?: 模型调用选项,
+      ): Promise<T> =>
+        this.通过OpenAI调用JSON(状态, 客户端, 模型名称, 模型配置, 阶段, 系统提示, 用户提示, schema, 选项),
+    }
     let 捕获错误: string | undefined = undefined
 
     try {
@@ -146,22 +159,19 @@ export abstract class IR流水线基类 {
     }
   }
 
+  /** 使用外部注入的模型调用器驱动流水线执行（如反向委托 MCP 状态机）。 */
+  public async 用调用器生成正文(输入: IR写作输入, 模型调用器: 模型调用器): Promise<string> {
+    let 状态 = this.初始化运行状态(输入, 模型调用器)
+    let 正文 = await this.执行策略(状态, 输入)
+    状态.最佳正文 = 正文
+    return 正文
+  }
+
   protected abstract 执行策略(状态: 流水线运行状态, 输入: IR写作输入): Promise<string>
 
   /** 构造流水线起点的基础 IR。 */
   protected 创建基础IR(状态: 流水线运行状态, 输入: IR写作输入): 基础IR {
     return 构造基础IR({ 原始任务: 输入.写作任务, 提示任务: 状态.提示任务, 题目类型: 状态.题目类型, 风格: 状态.风格 })
-  }
-
-  /** 执行共享的平权语言学理论规划主干，记录轨迹并产出生效的完整 IR。 */
-  protected async 构建完整IR(状态: 流水线运行状态, 输入: IR写作输入): Promise<完整IR> {
-    let 基础ir = this.创建基础IR(状态, 输入)
-    return await 执行IR规划主干({
-      基础ir,
-      风格: 状态.风格,
-      模型: 状态.模型调用器,
-      应用理论: (ir, 理论) => this.应用理论(状态, ir, 理论),
-    })
   }
 
   /** 执行单个平权理论，记录耗时轨迹并返回叠加后的新 IR（行多态保持类型精确）。 */
@@ -192,6 +202,20 @@ export abstract class IR流水线基类 {
     schema: z.ZodType<T>,
     选项: 模型调用选项 = {},
   ): Promise<T> {
+    return await 状态.模型调用器.调用JSON(阶段, 系统提示, 用户提示, schema, 选项)
+  }
+
+  private async 通过OpenAI调用JSON<T>(
+    状态: 流水线运行状态,
+    客户端: OpenAI,
+    模型名称: string,
+    模型配置: NonNullable<IR流水线配置['模型']>,
+    阶段: string,
+    系统提示: string,
+    用户提示: string,
+    schema: z.ZodType<T>,
+    选项: 模型调用选项 = {},
+  ): Promise<T> {
     let 温度 = 选项.温度 ?? 0.3
     let 最多轮次 = 选项.最多轮次 ?? 3
     let 消息列表: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
@@ -200,8 +224,8 @@ export abstract class IR流水线基类 {
     ]
     let 最后错误: unknown = null
     let 当前草稿: string | null = null
-    let 支持温度 = this.完整配置.模型?.支持温度 ?? true
-    let 支持JSON模式 = this.完整配置.模型?.支持JSON模式 ?? true
+    let 支持温度 = 模型配置.支持温度 ?? true
+    let 支持JSON模式 = 模型配置.支持JSON模式 ?? true
     for (let 尝试 = 0; 尝试 < 最多轮次; 尝试++) {
       let 输入快照 = 消息列表.map((m) => ({ ...m }))
       let 请求参数: Record<string, unknown> = {
@@ -209,8 +233,8 @@ export abstract class IR流水线基类 {
         ...(支持JSON模式 ? { response_format: { type: 'json_object' as const } } : {}),
       }
       let 开始毫秒 = Date.now()
-      let 响应 = await 状态.客户端.chat.completions.create({
-        model: 状态.模型名称,
+      let 响应 = await 客户端.chat.completions.create({
+        model: 模型名称,
         ...(支持温度 ? { temperature: 温度 } : {}),
         ...(支持JSON模式 ? { response_format: { type: 'json_object' as const } } : {}),
         messages: 消息列表,
@@ -235,7 +259,7 @@ export abstract class IR流水线基类 {
         状态.模型调用列表.push({
           阶段,
           轮次: 尝试 + 1,
-          模型: 状态.模型名称,
+          模型: 模型名称,
           请求参数,
           输入消息: 输入快照,
           原始输出: 文本,
@@ -258,7 +282,7 @@ export abstract class IR流水线基类 {
         状态.模型调用列表.push({
           阶段,
           轮次: 尝试 + 1,
-          模型: 状态.模型名称,
+          模型: 模型名称,
           请求参数,
           输入消息: 输入快照,
           原始输出: 文本,
@@ -279,24 +303,22 @@ export abstract class IR流水线基类 {
     return 构造全篇正文提示(清单, 任务, 风格, 例句提示)
   }
 
-  private 初始化运行状态(输入: IR写作输入): 流水线运行状态 {
-    let 模型配置 = this.完整配置.模型 ?? 默认模型配置
-    let 风格 = this.完整配置.风格参数 ?? 默认风格参数
+  private 初始化运行状态(输入: IR写作输入, 模型调用器?: 模型调用器): 流水线运行状态 {
+    let 风格 = 风格参数Schema.parse(this.完整配置.风格参数)
     let 提示任务 = 输入.写作任务.trim()
-    let 题目类型 = 推断题目类型(输入.写作任务, 输入.题目)
-    let 客户端 = new OpenAI({ apiKey: 模型配置.密钥, baseURL: 模型配置.地址, dangerouslyAllowBrowser: true })
-    let 模型调用列表: 模型调用记录[] = []
+    let 题目类型 = 输入.题目.kind
     let 状态: 流水线运行状态 = {
-      客户端,
-      模型名称: 模型配置.模型,
-      模型调用器: {
-        调用JSON: (阶段, 系统提示, 用户提示, schema, 选项) =>
-          this.调用JSON(状态, 阶段, 系统提示, 用户提示, schema, 选项),
-      },
+      模型调用器:
+        模型调用器 ??
+        ({
+          调用JSON: (): Promise<never> => {
+            throw new Error('未初始化模型调用器')
+          },
+        } satisfies 模型调用器),
       风格,
       题目类型,
       提示任务,
-      模型调用列表,
+      模型调用列表: [],
       理论轨迹列表: [],
       最终IR快照: null,
       渲染清单: '',
@@ -312,7 +334,8 @@ export abstract class IR流水线基类 {
     开始时间戳: number,
     捕获错误: string | undefined,
   ): Promise<void> {
-    let 模型配置 = this.完整配置.模型 ?? 默认模型配置
+    let 模型配置 = this.完整配置.模型
+    if (模型配置 === undefined) return
     let 结束时间戳 = Date.now()
     let 详情: 流水线调试详情 = {
       状态: 捕获错误 === undefined ? 'completed' : 'failed',

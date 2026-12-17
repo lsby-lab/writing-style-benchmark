@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import type { 内容模型, 话语实体 } from '../ir/content-model.js'
 import type { 命题提及, 话语计划 } from '../ir/discourse-plan.js'
-import type { 交际语境, 信息裁剪注解, 礼貌策略注解, 评价策略注解, 词汇映射注解 } from '../ir/ir.js'
+import type { 信息裁剪注解, 全局人设假设, 礼貌策略注解, 评价策略注解, 词汇映射注解, 语域注解 } from '../ir/ir.js'
 import type { 人设参数配置 } from '../runtime/config.js'
-import { 语言学理论, type 模型调用器 } from './theory-types.js'
+import { 语言学理论, type 模型调用器 } from './type/theory-types.js'
 
 export type 实体词替换项 = Readonly<{ 原概念: string; 目标词: string }>
 export type 词汇映射决策项 = Readonly<{
@@ -13,7 +13,8 @@ export type 词汇映射决策项 = Readonly<{
 }>
 
 export type 词汇映射理论输入 = Readonly<{
-  语境: 交际语境
+  人设: 全局人设假设
+  语域: 语域注解
   内容: 内容模型
   话语: 话语计划
   礼貌策略: ReadonlyMap<命题提及, 礼貌策略注解>
@@ -131,7 +132,7 @@ export class 词汇映射理论 extends 语言学理论<词汇映射理论输入
     let 提示 = [
       `说话人人设：${JSON.stringify(this.人设)}`,
       `词汇映射参数：${JSON.stringify(this.参数)}`,
-      `交际语境：${JSON.stringify(ir.语境)}`,
+      `交际语境：${JSON.stringify({ 人设: ir.人设, 语域: ir.语域 })}`,
       `内容：${JSON.stringify(ir.内容.导出快照())}`,
       `话语计划：${JSON.stringify(ir.话语.导出快照())}`,
       `上游礼貌、评价与裁剪状态：${JSON.stringify(上游约束)}`,

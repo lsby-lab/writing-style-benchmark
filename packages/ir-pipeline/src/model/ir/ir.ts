@@ -3,13 +3,13 @@ import type { 命题提及, 话语计划 } from './discourse-plan.js'
 
 export type { 原子命题, 命题算子, 时体状态, 话语实体, 题元角色 } from './content-model.js'
 
-export type 交际语境 = Readonly<{
+export type 全局人设假设 = Readonly<{ 说话人: 话语实体; 听话人: 话语实体 }>
+
+export type 语域注解 = Readonly<{
   语场话题: string
-  语式媒介: '即时对话' | '短评吐槽' | '正式长文' | '独白'
-  说话人: 话语实体
-  听话人: 话语实体
   权力差: number
   社交距离: number
+  语式媒介: '即时对话' | '短评吐槽' | '正式长文' | '独白'
 }>
 
 export type 信息裁剪注解 = Readonly<{
@@ -64,12 +64,13 @@ export type 基础IR = Readonly<{
   原始任务: string
   提示任务: string
   题目类型: 'article' | 'rewrite' | 'dialogue'
-  语境: 交际语境
+  人设: 全局人设假设
 }>
 
 export type 完整IR = 基础IR &
   Readonly<{
     内容: 内容模型
+    语域: 语域注解
     话语: 话语计划
     礼貌策略: ReadonlyMap<命题提及, 礼貌策略注解>
     言语行为: ReadonlyMap<命题提及, 言语行为注解>
@@ -96,8 +97,9 @@ export function 叠加IR<基础 extends Record<string, unknown>, 新增 extends 
 export function 导出IR快照(ir: Partial<完整IR> & 基础IR): unknown {
   let 提及列表 = ir.话语?.获得提及列表() ?? []
   return {
-    模型版本: 4,
-    语境: structuredClone(ir.语境),
+    模型版本: 5,
+    人设: structuredClone(ir.人设),
+    语域: ir.语域 === undefined ? null : structuredClone(ir.语域),
     内容: ir.内容?.导出快照() ?? null,
     话语: ir.话语?.导出快照() ?? null,
     提及注解: 提及列表.map((提及) => {

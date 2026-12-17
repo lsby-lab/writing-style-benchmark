@@ -9,17 +9,13 @@ import {
 } from './model/pipeline/writing-session.js'
 import {
   人设参数Schema,
-  可选风格参数Schema,
-  合并风格参数,
-  提取人设参数,
+  理论参数集Schema,
   风格参数Schema,
-  默认模型配置,
-  默认风格参数,
   type IR流水线模型配置,
   type IR流水线配置,
   type 人设参数配置,
   type 可序列化IR流水线配置,
-  type 可选风格参数配置,
+  type 理论参数集配置,
   type 风格参数配置,
 } from './model/runtime/config.js'
 import type { 模型调用记录, 流水线调试详情, 理论执行轨迹 } from './model/runtime/debug-types.js'
@@ -31,9 +27,9 @@ import { 信息裁剪理论参数Schema } from './model/theories/information-tri
 import { 词汇映射理论参数Schema } from './model/theories/lexical-mapping-theory.js'
 import { 礼貌理论参数Schema } from './model/theories/politeness-theory.js'
 import { 韵律封装理论参数Schema } from './model/theories/prosody-theory.js'
+import { 语域理论参数Schema } from './model/theories/register-theory.js'
 import { 修辞扩展理论参数Schema } from './model/theories/rhetorical-expansion-theory.js'
 import { 言语行为理论参数Schema } from './model/theories/speech-act-theory.js'
-import { 逐段生成流水线 } from './pipelines/segment-by-segment-pipeline.js'
 import { 跳过流水线 } from './pipelines/skip-pipeline.js'
 import { 整篇直出流水线 } from './pipelines/whole-text-direct-pipeline.js'
 
@@ -46,22 +42,18 @@ export {
   信息裁剪理论参数Schema,
   修辞扩展理论参数Schema,
   内容理论参数Schema,
-  可选风格参数Schema,
-  合并风格参数,
-  提取人设参数,
   整篇直出流水线,
+  理论参数集Schema,
   礼貌理论参数Schema,
   规划错误,
   言语行为理论参数Schema,
   评价理论参数Schema,
   词汇映射理论参数Schema,
   话语理论参数Schema,
+  语域理论参数Schema,
   跳过流水线,
-  逐段生成流水线,
   韵律封装理论参数Schema,
   风格参数Schema,
-  默认模型配置,
-  默认风格参数,
 }
 export type {
   IR写作会话快照,
@@ -71,10 +63,10 @@ export type {
   人设参数配置,
   会话推进结果,
   可序列化IR流水线配置,
-  可选风格参数配置,
   模型调用记录,
   步骤说明书,
   流水线调试详情,
+  理论参数集配置,
   理论执行轨迹,
   风格参数配置,
 }

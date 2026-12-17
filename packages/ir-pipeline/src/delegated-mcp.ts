@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { IR写作会话, type 会话推进结果 } from './model/pipeline/writing-session.js'
-import { 可选风格参数Schema } from './model/runtime/config.js'
+import { 风格参数Schema } from './model/runtime/config.js'
 
 let require = createRequire(import.meta.url)
 let 包清单 = z.object({ version: z.string().min(1) }).parse(require('../package.json'))
@@ -60,22 +60,13 @@ export class 反向委托IR写作MCP服务 {
           task: z.string().trim().min(1).describe('用户的完整写作任务描述（含题材、要求与字数等）'),
           kind: z
             .enum(['article', 'rewrite', 'dialogue'])
-            .optional()
-            .describe(
-              '可选的任务类型（article=写作，rewrite=改写/重写/转写，dialogue=对话回复）；省略时根据 task 自动推断',
-            ),
-          style: 可选风格参数Schema
-            .optional()
-            .describe('从用户自然语言中提取的风格参数，各理论字段均为可选，未提及字段可省略'),
+            .describe('任务类型（article=写作，rewrite=改写/重写/转写，dialogue=对话回复）'),
+          style: 风格参数Schema.describe('必传的风格参数（包含人设与各理论参数块）'),
         }),
       },
       async ({ task, kind, style }): Promise<CallToolResult> => {
         this.清理过期会话()
-        let { 会话, 结果 } = await IR写作会话.启动({
-          写作任务: task,
-          风格: style,
-          ...(kind !== undefined ? { 题目: { kind } } : {}),
-        })
+        let { 会话, 结果 } = await IR写作会话.启动({ 写作任务: task, 风格: style, 题目: { kind } })
         this.会话表.set(会话.会话id, { 会话, 最后活跃毫秒: Date.now() })
         return 格式化工具结果(结果)
       },

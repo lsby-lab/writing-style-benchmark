@@ -1,8 +1,8 @@
-﻿import assert from 'node:assert/strict'
+import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
 import { z } from 'zod'
-import { IR流水线实现, 逐段生成流水线 } from '../src/index.js'
+import { IR流水线实现 } from '../src/index.js'
 import type { 正文结构 } from '../src/model/ir/body-candidate.js'
 import type { 内容传输数据 } from '../src/model/ir/content-schema.js'
 import type { 话语计划传输数据 } from '../src/model/ir/discourse-schema.js'
@@ -59,10 +59,7 @@ function 返回载荷(内容文本: string): string {
   return JSON.stringify({ choices: [{ message: { content: 内容文本 }, finish_reason: 'stop' }] })
 }
 
-async function 运行模拟(
-  制造规划错误: boolean,
-  使用逐段 = false,
-): Promise<{ 正文: string | null; 记录: 流水线调试详情 }> {
+async function 运行模拟(制造规划错误: boolean): Promise<{ 正文: string | null; 记录: 流水线调试详情 }> {
   let 规划尝试 = 0
   let 服务器 = createServer((请求, 响应): void => {
     let 块: Buffer[] = []
@@ -95,6 +92,12 @@ async function 运行模拟(
         结果 = JSON.stringify(评价响应)
       } else if (提示.includes('省略题元列表与同片段并入目标')) {
         结果 = JSON.stringify(信息裁剪响应)
+      } else if (提示.includes('依据 RST')) {
+        结果 = JSON.stringify({ 提及决策: [{ 提及key: 'm', 核心性: '主干核心', 卫星列表: [] }] })
+      } else if (提示.includes('新旧信息包装') || 提示.includes('信息包装（新信息引入')) {
+        结果 = JSON.stringify({
+          提及决策: [{ 提及key: 'm', 焦点类型: '平铺信息焦点', 预设依据: null, 信息包装: '新信息引入' }],
+        })
       } else if (提示.includes('谓词目标词')) {
         结果 = JSON.stringify(词汇映射响应)
       }
@@ -111,12 +114,23 @@ async function 运行模拟(
   try {
     let 配置 = {
       模型: { 地址: `http://127.0.0.1:${地址.port}/v1`, 密钥: 'local', 模型: 'mock', 支持温度: false },
+      风格参数: {
+        人设: { 名称: '冷静观察者', 描述: '冷静克制地观察与记录' },
+        理论: {
+          语域: { 权力差: 0.2, 社交距离: 0.6, 语式媒介: '正式长文' as const },
+          韵律: {
+            句长倾向: '短句为主' as const,
+            典型句长区间: [8, 18] as [number, number],
+            偏好结尾标点: '。' as const,
+          },
+        },
+      },
       调试回调: (详情: 流水线调试详情): void => {
         调试记录 = 详情
       },
     }
-    let 实现 = 使用逐段 ? new 逐段生成流水线(配置) : new IR流水线实现(配置)
-    let 正文 = await 实现.生成正文({ 写作任务: '写一篇等待。' })
+    let 实现 = new IR流水线实现(配置)
+    let 正文 = await 实现.生成正文({ 写作任务: '写一篇等待。', 题目: { kind: 'article' } })
     if (调试记录 === undefined) throw new Error('缺少调试记录')
     return { 正文, 记录: 调试记录 }
   } finally {
@@ -132,22 +146,18 @@ await test('整篇直出流水线完成规划、平权理论推进与正文生�
     结果.记录.理论轨迹列表.map((项) => 项.理论名称),
     [
       '内容构建理论',
+      '语域理论',
       '话语组织理论',
       '礼貌策略理论',
       '言语行为理论',
       '评价与级差理论',
       '信息裁剪理论',
+      '修辞扩展理论',
+      '信息结构理论',
       '词汇映射理论',
       '韵律封装理论',
     ],
   )
-})
-
-await test('逐段生成流水线按片段顺序生成标题与正文', async (): Promise<void> => {
-  let 结果 = await 运行模拟(false, true)
-  assert.equal(结果.记录.状态, 'completed')
-  assert.equal(结果.正文, `候车\n\n${正确正文}`)
-  assert.ok(结果.记录.模型调用列表.some((项) => 项.阶段 === '逐段正文生成 s'))
 })
 
 await test('片段规划错误连同定位信息反馈模型，修复后继续完成生成', async (): Promise<void> => {

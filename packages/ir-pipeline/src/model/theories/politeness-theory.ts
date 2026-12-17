@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import type { 内容模型 } from '../ir/content-model.js'
 import type { 命题提及, 话语计划 } from '../ir/discourse-plan.js'
-import type { 交际语境, 礼貌策略注解 } from '../ir/ir.js'
+import type { 全局人设假设, 礼貌策略注解, 语域注解 } from '../ir/ir.js'
 import type { 人设参数配置 } from '../runtime/config.js'
-import { 语言学理论, type 模型调用器 } from './theory-types.js'
+import { 语言学理论, type 模型调用器 } from './type/theory-types.js'
 
-export type 礼貌理论输入 = Readonly<{ 语境: 交际语境; 内容: 内容模型; 话语: 话语计划 }>
+export type 礼貌理论输入 = Readonly<{ 人设: 全局人设假设; 语域: 语域注解; 内容: 内容模型; 话语: 话语计划 }>
 export type 礼貌理论配置 = Readonly<{ 人设: 人设参数配置; 模型: 模型调用器; 参数?: 礼貌理论参数 | undefined }>
 export type 礼貌理论产出 = Readonly<{ 礼貌策略: ReadonlyMap<命题提及, 礼貌策略注解> }>
 export type 礼貌策略决策项 = Readonly<{
@@ -82,7 +82,7 @@ export class 礼貌策略理论 extends 语言学理论<礼貌理论输入, 礼�
     let 提示 = [
       `说话人人设：${JSON.stringify(this.人设)}`,
       `礼貌策略参数：${JSON.stringify(this.参数)}`,
-      `交际语境：权力差=${ir.语境.权力差}，社交距离=${ir.语境.社交距离}，媒介=${ir.语境.语式媒介}`,
+      `交际语境：权力差=${ir.语域.权力差}，社交距离=${ir.语域.社交距离}，话题=${ir.语域.语场话题}，媒介=${ir.语域.语式媒介}`,
       `内容：${JSON.stringify(ir.内容.导出快照())}`,
       `话语计划：${JSON.stringify(ir.话语.导出快照())}`,
       '依据 Brown & Levinson 礼貌理论，为每个提及key评估面子威胁度（低/中/高）与对应礼貌缓冲策略。',

@@ -3,7 +3,7 @@ import type { 内容模型 } from '../ir/content-model.js'
 import type { 命题提及, 话语计划 } from '../ir/discourse-plan.js'
 import type { 信息裁剪注解, 修辞扩展卫星, 修辞扩展注解 } from '../ir/ir.js'
 import type { 人设参数配置 } from '../runtime/config.js'
-import { 语言学理论, type 模型调用器 } from './theory-types.js'
+import { 语言学理论, type 模型调用器 } from './type/theory-types.js'
 
 export type 修辞扩展理论输入 = Readonly<{
   内容: 内容模型

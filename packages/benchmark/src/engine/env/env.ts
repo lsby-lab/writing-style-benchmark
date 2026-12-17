@@ -14,6 +14,9 @@ let 环境变量模型 = z.object({
   OPENAI_BASE_URL: z.string().url('必须是合法的 HTTP/HTTPS 地址').optional(),
   OPENAI_API_KEY: 非空字符串.optional(),
   OPENAI_MODEL: 非空字符串.optional(),
+  OPENROUTER_BASE_URL: z.string().url('必须是合法的 HTTP/HTTPS 地址').optional(),
+  OPENROUTER_API_KEY: 非空字符串.optional(),
+  OPENROUTER_MODEL: 非空字符串.optional(),
 })
 
 export type 环境变量配置 = z.infer<typeof 环境变量模型>

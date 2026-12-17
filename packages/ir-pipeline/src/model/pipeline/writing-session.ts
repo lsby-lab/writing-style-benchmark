@@ -1,12 +1,9 @@
 import { z } from 'zod'
-import { 正文候选, 正文结构Schema } from '../ir/body-candidate.js'
+import { 整篇直出流水线 } from '../../pipelines/whole-text-direct-pipeline.js'
 import { 规划错误 } from '../ir/plan-errors.js'
-import { 合并风格参数, 风格参数Schema, type 可选风格参数配置, type 风格参数配置 } from '../runtime/config.js'
-import type { 模型调用器 } from '../theories/theory-types.js'
-import { 推断题目类型, 构建完整IR, 构造基础IR, type 题目类型 } from './ir-planner.js'
-import { 构造全篇正文提示 } from './pipeline-base.js'
-import { 编译IR渲染清单 } from './render-manifest.js'
-import { 编译渲染例句提示 } from './style-exemplars.js'
+import { 风格参数Schema, type 风格参数配置 } from '../runtime/config.js'
+import type { 模型调用器 } from '../theories/type/theory-types.js'
+import { type 题目类型 } from './ir-planner.js'
 
 export type 步骤说明书 = Readonly<{ 步骤: string; 系统提示: string; 用户提示: string; jsonSchema: unknown }>
 
@@ -31,22 +28,22 @@ export type IR写作会话快照 = z.infer<typeof IR写作会话快照Schema>
 
 /**
  * IR写作会话代表一次由外部智能体反向驱动的受控写作过程。
- * 它内部封装了会话标识、目标风格、理论推进状态机以及对外部提交载荷的领域校验闭环，
- * 不依赖任何后端大模型客户端。
- * 对外支持启动会话获取首步说明书、按步提交结构化决策并最终交付经过完整校验的正文。
+ * 它不重复编排理论主干，而是将挂起式模型调用器注入具体流水线实例执行，
+ * 并在收到外部提交载荷后执行全部领域校验闭环直至交付成文。
  */
 export class IR写作会话 {
   /** 创建并启动一个新的受控写作会话，推进到首个需要外部智能体决策的步骤。 */
   public static async 启动(输入: {
     写作任务: string
-    风格?: 可选风格参数配置 | undefined
-    题目?: { kind: 题目类型 } | undefined
+    风格: 风格参数配置
+    题目: { kind: 题目类型 }
   }): Promise<{ 会话: IR写作会话; 结果: 会话推进结果 }> {
     let 会话 = new IR写作会话(输入)
-    会话.启动后台理论流程()
+    会话.启动后台流水线()
     let 结果 = await 会话.等待下一状态()
     return { 会话, 结果 }
   }
+
   /** 从序列化的会话快照恢复受控写作会话，重放历史决策并推进到中断前等待的步骤。 */
   public static async 从快照恢复(原始快照: unknown): Promise<IR写作会话> {
     let 快照 = IR写作会话快照Schema.parse(原始快照)
@@ -58,7 +55,7 @@ export class IR写作会话 {
       预设已解析风格: 快照.风格,
       预设历史载荷: 快照.已提交载荷列表,
     })
-    会话.启动后台理论流程(快照.已提交载荷列表)
+    会话.启动后台流水线(快照.已提交载荷列表)
     await 会话.等待下一状态()
     return 会话
   }
@@ -75,8 +72,8 @@ export class IR写作会话 {
 
   private constructor(输入: {
     写作任务: string
-    风格?: 可选风格参数配置 | undefined
-    题目?: { kind: 题目类型 } | undefined
+    风格: 风格参数配置
+    题目: { kind: 题目类型 }
     预设会话id?: string | undefined
     预设已解析风格?: 风格参数配置 | undefined
     预设历史载荷?: unknown[] | undefined
@@ -84,8 +81,8 @@ export class IR写作会话 {
     if (输入.写作任务.trim() === '') throw new Error('写作任务不能为空')
     this.会话id = 输入.预设会话id ?? globalThis.crypto.randomUUID()
     this.写作任务 = 输入.写作任务.trim()
-    this.风格 = 输入.预设已解析风格 ?? 合并风格参数(输入.风格)
-    this.题目类型 = 推断题目类型(this.写作任务, 输入.题目)
+    this.风格 = 输入.预设已解析风格 ?? 风格参数Schema.parse(输入.风格)
+    this.题目类型 = 输入.题目.kind
     this.已提交载荷列表 = 输入.预设历史载荷 !== undefined ? [...输入.预设历史载荷] : []
   }
 
@@ -124,7 +121,7 @@ export class IR写作会话 {
     }
   }
 
-  private 启动后台理论流程(重放载荷列表: readonly unknown[] = []): void {
+  private 启动后台流水线(重放载荷列表: readonly unknown[] = []): void {
     let 重放游标 = 0
     let 反向模型: 模型调用器 = {
       调用JSON: <T>(阶段: string, 系统提示: string, 用户提示: string, schema: z.ZodType<T>): Promise<T> => {
@@ -144,31 +141,17 @@ export class IR写作会话 {
       },
     }
 
-    void this.运行理论主干(反向模型).catch((错误: unknown) => {
-      this.致命错误 = 错误 instanceof Error ? 错误 : new Error(String(错误))
-      this.通知外部()
-    })
-  }
-
-  private async 运行理论主干(模型: 模型调用器): Promise<void> {
-    let 基础ir = 构造基础IR({
-      原始任务: this.写作任务,
-      提示任务: this.写作任务,
-      题目类型: this.题目类型,
-      风格: this.风格,
-    })
-    let 最终IR = await 构建完整IR({ 基础ir, 风格: this.风格, 模型 })
-
-    let 渲染清单 = 编译IR渲染清单(最终IR)
-    let 例句提示 = 编译渲染例句提示(this.风格)
-    let 候选 = await 模型.调用JSON(
-      '整篇正文直出',
-      '你是受限表层写作者，依据固定内容与话语计划完成自然的中文作品。',
-      构造全篇正文提示(渲染清单, this.写作任务, this.风格, 例句提示),
-      正文结构Schema.transform((结构) => new 正文候选({ 结构, 话语: 最终IR.话语, 题目类型: this.题目类型 })),
-    )
-    this.最终正文 = 候选.获得正文()
-    this.通知外部()
+    let 流水线 = new 整篇直出流水线({ 风格参数: this.风格 })
+    void 流水线
+      .用调用器生成正文({ 写作任务: this.写作任务, 题目: { kind: this.题目类型 } }, 反向模型)
+      .then((正文) => {
+        this.最终正文 = 正文
+        this.通知外部()
+      })
+      .catch((错误: unknown) => {
+        this.致命错误 = 错误 instanceof Error ? 错误 : new Error(String(错误))
+        this.通知外部()
+      })
   }
 
   private 通知外部(): void {
