@@ -38,7 +38,7 @@ export class 整篇直出流水线 extends IR流水线基类 {
     let ir8 = await this.应用理论(状态, ir7, new 修辞扩展理论({ 人设, 模型, 参数: 理论.扩展 }))
     let ir9 = await this.应用理论(状态, ir8, new 信息结构理论({ 人设, 模型, 参数: 理论.结构 }))
     let ir10 = await this.应用理论(状态, ir9, new 词汇映射理论({ 人设, 模型, 参数: 理论.词汇 }))
-    let 最终IR = await this.应用理论(状态, ir10, new 韵律封装理论(理论.韵律))
+    let 最终IR = await this.应用理论(状态, ir10, new 韵律封装理论({ 人设, 模型, 参数: 理论.韵律 }))
 
     this.记录IR快照(状态, 最终IR)
     let 渲染清单 = 编译IR渲染清单(最终IR, 状态.风格)

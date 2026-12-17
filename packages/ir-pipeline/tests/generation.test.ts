@@ -99,6 +99,21 @@ async function 运行模拟(制造规划错误: boolean): Promise<{ 正文: stri
         结果 = JSON.stringify({
           提及决策: [{ 提及key: 'm', 焦点类型: '平铺信息焦点', 预设依据: null, 信息包装: '新信息引入' }],
         })
+      } else if (提示.includes('Wallace Chafe')) {
+        结果 = JSON.stringify({
+          提及决策: [
+            {
+              提及key: 'm',
+              语调单位数: 1,
+              边界调型: '终结调',
+              音步策略: '自然均衡音步',
+              句首挂件: null,
+              句尾助词: null,
+              目标字数区间: [8, 18],
+              结尾标点: '。',
+            },
+          ],
+        })
       } else if (提示.includes('谓词目标词')) {
         结果 = JSON.stringify(词汇映射响应)
       }

@@ -167,7 +167,31 @@ await test('反向委托MCP服务支持多步说明书推进、校验打回修�
         arguments: { sessionId, payload: { 提及决策: [{ 提及key: 'm', 谓词目标词: null, 实体词替换: [] }] } },
       }),
     )
-    assert.equal(词汇结果.step, '整篇正文直出')
+    assert.equal(词汇结果.step, '韵律封装决策')
+
+    let 韵律结果 = 解析文本JSON(
+      await 客户端.callTool({
+        name: 'ir_submit',
+        arguments: {
+          sessionId,
+          payload: {
+            提及决策: [
+              {
+                提及key: 'm',
+                语调单位数: 1,
+                边界调型: '终结调',
+                音步策略: '自然均衡音步',
+                句首挂件: null,
+                句尾助词: null,
+                目标字数区间: [8, 18],
+                结尾标点: '。',
+              },
+            ],
+          },
+        },
+      }),
+    )
+    assert.equal(韵律结果.step, '整篇正文直出')
 
     let 最终结果 = 解析文本JSON(
       await 客户端.callTool({
