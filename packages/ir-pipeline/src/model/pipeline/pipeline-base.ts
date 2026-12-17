@@ -233,6 +233,7 @@ export abstract class IR流水线基类 {
         ...(支持JSON模式 ? { response_format: { type: 'json_object' as const } } : {}),
       }
       let 开始毫秒 = Date.now()
+      process.stderr.write(`[ir-pipeline] -> ${阶段} (第 ${尝试 + 1}/${最多轮次} 轮, 模型=${模型名称})\n`)
       let 响应 = await 客户端.chat.completions.create({
         model: 模型名称,
         ...(支持温度 ? { temperature: 温度 } : {}),
@@ -243,6 +244,9 @@ export abstract class IR流水线基类 {
       let 文本 = 响应.choices[0]?.message.content?.trim() ?? ''
       let 结束原因 = 响应.choices[0]?.finish_reason ?? null
       let 用量 = 响应.usage ?? null
+      process.stderr.write(
+        `[ir-pipeline] <- ${阶段} (第 ${尝试 + 1} 轮, 实际模型=${响应.model}, 耗时=${耗时毫秒}ms, finish=${结束原因 ?? 'null'})\n`,
+      )
       try {
         if (结束原因 === 'length') throw new Error(`${阶段}：模型输出被截断（length），本次结果作废，不重复相同请求`)
         let 原始JSON = 提取并修复JSON(文本)
@@ -275,6 +279,7 @@ export abstract class IR流水线基类 {
             : 错误 instanceof Error
               ? 错误.message
               : String(错误)
+        process.stderr.write(`[ir-pipeline] !! ${阶段} (第 ${尝试 + 1} 轮) 失败: ${错误信息}\n`)
         最后错误 = 错误
         if (当前草稿 === null) {
           当前草稿 = 格式化草稿文本(文本)
