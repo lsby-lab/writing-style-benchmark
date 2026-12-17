@@ -18,6 +18,19 @@ export type 信息裁剪注解 = Readonly<{
   并入目标提及: 命题提及 | null
 }>
 
+export type 修辞扩展卫星 = Readonly<{
+  扩展类型: '详述细化' | '心理推演' | '背景补全' | '现场环境' | '让步考量'
+  扩展方向: string
+}>
+
+export type 修辞扩展注解 = Readonly<{ 核心性: '主干核心' | '辅助支撑'; 卫星列表: readonly 修辞扩展卫星[] }>
+
+export type 信息结构注解 = Readonly<{
+  焦点类型: '平铺信息焦点' | '对比纠偏焦点'
+  预设依据: string | null
+  信息包装: '新信息引入' | '已知承接' | '主题推进'
+}>
+
 export type 言语行为注解 =
   | Readonly<{ 行为: '断言'; 确定度: number }>
   | Readonly<{ 行为: '质问'; 针对题元: 题元角色; 挑衅度: number }>
@@ -62,6 +75,8 @@ export type 完整IR = 基础IR &
     言语行为: ReadonlyMap<命题提及, 言语行为注解>
     评价策略: ReadonlyMap<命题提及, 评价策略注解>
     信息裁剪: ReadonlyMap<命题提及, 信息裁剪注解>
+    修辞扩展: ReadonlyMap<命题提及, 修辞扩展注解>
+    信息结构: ReadonlyMap<命题提及, 信息结构注解>
     词汇映射: ReadonlyMap<命题提及, 词汇映射注解>
     韵律封装: ReadonlyMap<命题提及, 韵律封装注解>
   }>
@@ -98,6 +113,8 @@ export function 导出IR快照(ir: Partial<完整IR> & 基础IR): unknown {
           裁剪 === undefined
             ? null
             : { ...裁剪, 省略题元列表: [...裁剪.省略题元列表], 并入目标提及: 裁剪.并入目标提及?.key ?? null },
+        修辞扩展: ir.修辞扩展?.get(提及) ?? null,
+        信息结构: ir.信息结构?.get(提及) ?? null,
         词汇映射:
           词汇 === undefined
             ? null

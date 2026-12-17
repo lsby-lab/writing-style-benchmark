@@ -1,4 +1,4 @@
-﻿import { 正文候选 } from '../src/model/ir/body-candidate.js'
+import { 正文候选 } from '../src/model/ir/body-candidate.js'
 import { 内容模型 } from '../src/model/ir/content-model.js'
 import { 话语计划 } from '../src/model/ir/discourse-plan.js'
 import type { 完整IR } from '../src/model/ir/ir.js'
@@ -74,6 +74,8 @@ export function 构造完整IR示例(正文 = '我等车。'): { ir: 完整IR; �
     言语行为,
     评价策略,
     信息裁剪,
+    修辞扩展: new Map([[提及, { 核心性: '主干核心', 卫星列表: [] }]]),
+    信息结构: new Map([[提及, { 焦点类型: '平铺信息焦点', 预设依据: null, 信息包装: '新信息引入' }]]),
     词汇映射,
     韵律封装,
   }

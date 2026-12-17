@@ -2,10 +2,12 @@ import { z } from 'zod'
 import { 评价与级差理论 } from '../theories/appraisal-theory.js'
 import { 内容构建理论 } from '../theories/content-theory.js'
 import { 话语组织理论 } from '../theories/discourse-theory.js'
+import { 信息结构理论 } from '../theories/information-structure-theory.js'
 import { 信息裁剪理论 } from '../theories/information-trimming-theory.js'
 import { 词汇映射理论 } from '../theories/lexical-mapping-theory.js'
 import { 礼貌策略理论 } from '../theories/politeness-theory.js'
 import { 韵律封装理论 } from '../theories/prosody-theory.js'
+import { 修辞扩展理论 } from '../theories/rhetorical-expansion-theory.js'
 import { 言语行为理论 } from '../theories/speech-act-theory.js'
 import type { 流水线调试详情 } from './debug-types.js'
 
@@ -40,6 +42,8 @@ export let 风格参数Schema = z
     言语行为: 言语行为理论.参数Schema.optional(),
     评价: 评价与级差理论.参数Schema.optional(),
     裁剪: 信息裁剪理论.参数Schema.optional(),
+    扩展: 修辞扩展理论.参数Schema.optional(),
+    信息结构: 信息结构理论.参数Schema.optional(),
     词汇: 词汇映射理论.参数Schema.optional(),
     韵律: 韵律封装理论.参数Schema,
     风格例句: z
@@ -64,6 +68,8 @@ export let 可选风格参数Schema = z
     言语行为: 言语行为理论.参数Schema.optional(),
     评价: 评价与级差理论.参数Schema.optional(),
     裁剪: 信息裁剪理论.参数Schema.optional(),
+    扩展: 修辞扩展理论.参数Schema.optional(),
+    信息结构: 信息结构理论.参数Schema.optional(),
     词汇: 词汇映射理论.参数Schema.optional(),
     韵律: 韵律封装理论.参数Schema.partial().optional(),
     风格例句: z

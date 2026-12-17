@@ -3,10 +3,12 @@ import { 提取人设参数, type 风格参数配置 } from '../runtime/config.j
 import { 评价与级差理论 } from '../theories/appraisal-theory.js'
 import { 内容构建理论 } from '../theories/content-theory.js'
 import { 话语组织理论 } from '../theories/discourse-theory.js'
+import { 信息结构理论 } from '../theories/information-structure-theory.js'
 import { 信息裁剪理论 } from '../theories/information-trimming-theory.js'
 import { 词汇映射理论 } from '../theories/lexical-mapping-theory.js'
 import { 礼貌策略理论 } from '../theories/politeness-theory.js'
 import { 韵律封装理论 } from '../theories/prosody-theory.js'
+import { 修辞扩展理论 } from '../theories/rhetorical-expansion-theory.js'
 import { 言语行为理论 } from '../theories/speech-act-theory.js'
 import type { 模型调用器, 语言学理论 } from '../theories/theory-types.js'
 
@@ -84,9 +86,11 @@ export async function 构建完整IR(输入: {
   let ir5 = await 应用(ir4, new 言语行为理论({ 人设, 模型: 输入.模型, 参数: 输入.风格.言语行为 }))
   let ir6 = await 应用(ir5, new 评价与级差理论({ 人设, 模型: 输入.模型, 参数: 输入.风格.评价 }))
   let ir7 = await 应用(ir6, new 信息裁剪理论({ 人设, 模型: 输入.模型, 参数: 输入.风格.裁剪 }))
-  let ir8 = await 应用(ir7, new 词汇映射理论({ 人设, 模型: 输入.模型, 参数: 输入.风格.词汇 }))
+  let ir8 = await 应用(ir7, new 修辞扩展理论({ 人设, 模型: 输入.模型, 参数: 输入.风格.扩展 }))
+  let ir9 = await 应用(ir8, new 信息结构理论({ 人设, 模型: 输入.模型, 参数: 输入.风格.信息结构 }))
+  let ir10 = await 应用(ir9, new 词汇映射理论({ 人设, 模型: 输入.模型, 参数: 输入.风格.词汇 }))
   return await 应用(
-    ir8,
+    ir10,
     new 韵律封装理论({ 典型句长区间: 输入.风格.韵律.典型句长区间, 偏好结尾标点: 输入.风格.韵律.偏好结尾标点 }),
   )
 }
