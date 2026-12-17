@@ -62,7 +62,7 @@ export class 反向委托IR写作MCP服务 {
             .enum(['article', 'rewrite', 'dialogue'])
             .optional()
             .describe(
-              '可选的任务类型（article=写作，rewrite=改写/重写/去AI味，dialogue=对话回复）；省略时根据 task 自动推断',
+              '可选的任务类型（article=写作，rewrite=改写/重写/转写，dialogue=对话回复）；省略时根据 task 自动推断',
             ),
           style: 可选风格参数Schema
             .optional()
