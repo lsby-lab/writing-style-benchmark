@@ -10,7 +10,7 @@ export type 修辞扩展理论输入 = Readonly<{
   话语: 话语计划
   信息裁剪: ReadonlyMap<命题提及, 信息裁剪注解>
 }>
-export type 修辞扩展理论配置 = Readonly<{ 人设: 人设参数配置; 模型: 模型调用器; 参数?: 修辞扩展理论参数 | undefined }>
+export type 修辞扩展理论配置 = Readonly<{ 人设: 人设参数配置; 模型: 模型调用器; 参数: 修辞扩展理论参数 }>
 export type 修辞扩展理论产出 = Readonly<{ 修辞扩展: ReadonlyMap<命题提及, 修辞扩展注解> }>
 export type 修辞扩展决策项 = Readonly<{
   提及: 命题提及
@@ -22,33 +22,44 @@ export let 修辞扩展卫星类型Schema = z.enum(['详述细化', '心理推�
 
 export let 修辞扩展理论参数Schema = z
   .object({
-    扩展强度: z.enum(['克制留白', '均衡展开', '细腻丰沛']).optional().describe('围绕核心命题展开卫星细节的力度'),
+    扩展强度: z.enum(['克制留白', '均衡展开', '细腻丰沛']).describe('围绕核心命题展开卫星细节的力度'),
     偏好扩展方向: z
       .enum(['心理推演为主', '现场感官为主', '逻辑因果为主', '均衡'])
-      .optional()
       .describe('篇幅展开时优先选用的卫星类型偏好'),
+    最大卫星数: z.number().int().min(0).max(5).describe('每条保留提及最多挂载的扩展卫星数'),
+    允许卫星类型: z.array(修辞扩展卫星类型Schema).min(1).describe('允许使用的扩展卫星类型列表'),
   })
   .strict()
 
 export type 修辞扩展理论参数 = z.infer<typeof 修辞扩展理论参数Schema>
 
-let 修辞扩展决策Schema = z
-  .object({
-    提及决策: z
-      .array(
-        z
-          .object({
-            提及key: z.string().trim().min(1),
-            核心性: z.enum(['主干核心', '辅助支撑']),
-            卫星列表: z
-              .array(z.object({ 扩展类型: 修辞扩展卫星类型Schema, 扩展方向: z.string().trim().min(1) }).strict())
-              .max(2),
-          })
-          .strict(),
-      )
-      .min(1),
-  })
-  .strict()
+function 构造修辞扩展决策Schema(
+  最大卫星数: number,
+): z.ZodType<{
+  提及决策: Array<{
+    提及key: string
+    核心性: '主干核心' | '辅助支撑'
+    卫星列表: Array<{ 扩展类型: z.infer<typeof 修辞扩展卫星类型Schema>; 扩展方向: string }>
+  }>
+}> {
+  return z
+    .object({
+      提及决策: z
+        .array(
+          z
+            .object({
+              提及key: z.string().trim().min(1),
+              核心性: z.enum(['主干核心', '辅助支撑']),
+              卫星列表: z
+                .array(z.object({ 扩展类型: 修辞扩展卫星类型Schema, 扩展方向: z.string().trim().min(1) }).strict())
+                .max(最大卫星数),
+            })
+            .strict(),
+        )
+        .min(1),
+    })
+    .strict()
+}
 
 /**
  * 修辞扩展理论基于 RST 核心—卫星结构与 Halliday 逻辑-语义扩展（详述/延伸/增强），
@@ -90,27 +101,43 @@ export class 修辞扩展理论 extends 语言学理论<修辞扩展理论输入
   public constructor(配置: 修辞扩展理论配置) {
     super()
     this.人设 = 配置.人设
-    this.参数 = 修辞扩展理论参数Schema.parse(配置.参数 ?? {})
+    this.参数 = 修辞扩展理论参数Schema.parse(配置.参数)
     this.模型 = 配置.模型
   }
 
   public async 应用(ir: 修辞扩展理论输入): Promise<修辞扩展理论产出> {
+    let 最大卫星数 = this.参数.最大卫星数
+    let 决策Schema = 构造修辞扩展决策Schema(最大卫星数)
+    let 允许集合 = new Set(this.参数.允许卫星类型)
     let 修辞扩展 = await this.模型.调用JSON(
       '修辞扩展决策',
       '你是基于修辞结构理论（RST）与系统功能语法扩展系统的语篇规划器，只输出每条提及的核心性与扩展卫星。',
-      this.构造提示(ir.内容, ir.话语, ir.信息裁剪),
-      修辞扩展决策Schema.transform((数据) =>
+      this.构造提示(ir.内容, ir.话语, ir.信息裁剪, 决策Schema, 最大卫星数),
+      决策Schema.transform((数据) =>
         修辞扩展理论.从决策构造表(
           ir.话语,
           ir.信息裁剪,
-          数据.提及决策.map((项) => ({ 提及: ir.话语.获得提及(项.提及key), 核心性: 项.核心性, 卫星列表: 项.卫星列表 })),
+          数据.提及决策.map((项) => {
+            for (let 卫星 of 项.卫星列表) {
+              if (允许集合.has(卫星.扩展类型) === false) {
+                throw new Error(`提及 ${项.提及key} 使用了不允许的卫星类型：${卫星.扩展类型}`)
+              }
+            }
+            return { 提及: ir.话语.获得提及(项.提及key), 核心性: 项.核心性, 卫星列表: 项.卫星列表 }
+          }),
         ),
       ),
     )
     return { 修辞扩展 }
   }
 
-  private 构造提示(内容: 内容模型, 话语: 话语计划, 信息裁剪: ReadonlyMap<命题提及, 信息裁剪注解>): string {
+  private 构造提示(
+    内容: 内容模型,
+    话语: 话语计划,
+    信息裁剪: ReadonlyMap<命题提及, 信息裁剪注解>,
+    决策Schema: z.ZodType<unknown>,
+    最大卫星数: number,
+  ): string {
     let 片段列表 = 话语
       .获得片段列表()
       .map((片段) => ({
@@ -122,15 +149,25 @@ export class 修辞扩展理论 extends 语言学理论<修辞扩展理论输入
           语义: 内容.获得命题语义(提及.命题),
         })),
       }))
+    let 允许类型文本 = `允许使用的卫星类型：${this.参数.允许卫星类型.join('、')}。`
+    let 强度指导 =
+      this.参数.扩展强度 === '克制留白'
+        ? '扩展强度为「克制留白」：多数提及不挂载卫星或仅挂 1 条核心卫星，保持留白。'
+        : this.参数.扩展强度 === '细腻丰沛'
+          ? `扩展强度为「细腻丰沛」：积极利用最多 ${最大卫星数} 条卫星从多维度展开细节以撑满片段目标字数。`
+          : '扩展强度为「均衡展开」：围绕达成目标字数的需要适度规划卫星扩展。'
+    let 方向指导 = `偏好扩展方向为「${this.参数.偏好扩展方向}」：优先选取契合该方向的卫星类型。`
     return [
       `说话人人设：${JSON.stringify(this.人设)}`,
       `修辞扩展参数：${JSON.stringify(this.参数)}`,
       `片段目标字数与保留提及：${JSON.stringify(片段列表)}`,
-      '依据 RST（核心 Nucleus + 卫星 Satellite）与 Halliday 逻辑-语义扩展（详述/延伸/增强），为需要达成片段目标字数的保留提及规划 0～2 个扩展卫星。',
+      强度指导,
+      方向指导,
+      `依据 RST（核心 Nucleus + 卫星 Satellite）与 Halliday 逻辑-语义扩展（详述/延伸/增强），为需要达成片段目标字数的保留提及规划 0～${最大卫星数} 个扩展卫星。`,
       '核心性区分「主干核心」与「辅助支撑」。已省略的提及（保留该提及=false）的卫星列表必须为空数组 []。',
-      '卫星类型说明：详述细化（将抽象事实化为具体动作或状态）、心理推演（展现说话人的思量与权衡）、背景补全（交代前因或前提）、现场环境（在场感官或动作质地）、让步考量（补充限制条件或例外）。',
+      允许类型文本,
       '每条卫星的「扩展方向」用简明短语说明允许补充的内容指向，不得虚构与原命题矛盾的独立主线事件。',
-      `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(修辞扩展决策Schema))}`,
+      `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(决策Schema))}`,
     ].join('\n')
   }
 }

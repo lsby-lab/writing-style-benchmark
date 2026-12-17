@@ -2,12 +2,48 @@ import { 正文候选 } from '../src/model/ir/body-candidate.js'
 import { 内容模型 } from '../src/model/ir/content-model.js'
 import { 话语计划 } from '../src/model/ir/discourse-plan.js'
 import type { 完整IR } from '../src/model/ir/ir.js'
+import type { 风格参数配置 } from '../src/model/runtime/config.js'
 import { 评价与级差理论 } from '../src/model/theories/appraisal-theory.js'
 import { 信息裁剪理论 } from '../src/model/theories/information-trimming-theory.js'
 import { 词汇映射理论 } from '../src/model/theories/lexical-mapping-theory.js'
 import { 礼貌策略理论 } from '../src/model/theories/politeness-theory.js'
-import { 韵律封装理论 } from '../src/model/theories/prosody-theory.js'
+import { 韵律封装理论, type 韵律封装理论参数 } from '../src/model/theories/prosody-theory.js'
 import { 言语行为理论 } from '../src/model/theories/speech-act-theory.js'
+
+export let 测试韵律参数示例: 韵律封装理论参数 = {
+  句长倾向: '短句为主',
+  停顿节奏倾向: '短促句号利落',
+  典型句长区间: [8, 18],
+  偏好结尾标点: '。',
+  句首挂件: null,
+  句尾助词: null,
+  质问强制问号: true,
+  高级差感叹强制感叹号: true,
+}
+
+export let 测试风格参数示例: 风格参数配置 = {
+  人设: { 名称: '冷静观察者', 描述: '冷静克制、像一个清醒的观察者在记笔记', 听话人: '读者', 听话人描述: '普通读者' },
+  理论: {
+    语域: { 权力差: 0.2, 社交距离: 0.6, 语式媒介: '正式长文' },
+    内容: { 事件颗粒度: '均衡叙事', 允许现场闲笔: true, 闲笔数量区间: [1, 2], 转写去修辞: true },
+    话语: { 叙事推进偏好: '允许插叙回望', 段落合并倾向: '自然均衡' },
+    礼貌: { 缓冲倾向: '适度顾全', 面子威胁度权重: { 低: 0.2, 中: 0.5, 高: 0.85 } },
+    行为: { 语力偏好: '陈述为主', 情绪波动幅度: '克制平稳', 允许行为列表: ['断言', '质问', '祈使', '感叹', '反讽'] },
+    评价: { 默认介入倾向: '独白断言', 修饰克制度: '动词内化为主', 评价密度: '低' },
+    裁剪: { 省略倾向: '适度承前省略', 句法合并倾向: '适度合并' },
+    扩展: {
+      扩展强度: '均衡展开',
+      偏好扩展方向: '均衡',
+      最大卫星数: 2,
+      允许卫星类型: ['详述细化', '心理推演', '背景补全', '现场环境', '让步考量'],
+    },
+    结构: { 焦点约束倾向: '严格预设许可' },
+    词汇: { 语域倾向: '平实白话', 虚词密度倾向: '偏低' },
+    韵律: structuredClone(测试韵律参数示例),
+  },
+  风格例句: [],
+  排版与修辞: { 输出标题: true, 段落分隔符: '\n\n' },
+}
 
 export function 构造完整IR示例(正文 = '我等车。'): { ir: 完整IR; 候选: 正文候选 } {
   let 内容 = new 内容模型({
@@ -49,7 +85,7 @@ export function 构造完整IR示例(正文 = '我等车。'): { ir: 完整IR; �
     { 提及, 保留该提及: true, 省略题元列表: [], 并入目标提及key: null },
   ])
   let 词汇映射 = 词汇映射理论.从决策构造表(内容, 话语, [{ 提及, 谓词目标词: null, 实体词替换: [] }])
-  let { 韵律封装 } = new 韵律封装理论({ 典型句长区间: [6, 16], 偏好结尾标点: '。' }).应用({
+  let { 韵律封装 } = new 韵律封装理论({ ...测试韵律参数示例, 典型句长区间: [6, 16] }).应用({
     话语,
     言语行为,
     评价策略,
@@ -73,6 +109,12 @@ export function 构造完整IR示例(正文 = '我等车。'): { ir: 完整IR; �
     词汇映射,
     韵律封装,
   }
-  let 候选 = new 正文候选({ 结构: { 标题: '候车', 片段列表: [{ 片段key: 's', 正文 }] }, 话语, 题目类型: 'article' })
+  let 候选 = new 正文候选({
+    结构: { 标题: '候车', 片段列表: [{ 片段key: 's', 正文 }] },
+    话语,
+    题目类型: 'article',
+    输出标题: true,
+    段落分隔符: '\n\n',
+  })
   return { ir, 候选 }
 }

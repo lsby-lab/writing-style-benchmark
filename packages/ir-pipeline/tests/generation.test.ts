@@ -7,6 +7,7 @@ import type { 正文结构 } from '../src/model/ir/body-candidate.js'
 import type { 内容传输数据 } from '../src/model/ir/content-schema.js'
 import type { 话语计划传输数据 } from '../src/model/ir/discourse-schema.js'
 import type { 流水线调试详情 } from '../src/model/runtime/debug-types.js'
+import { 测试风格参数示例 } from '../test-support/candidate-cases.js'
 
 let 内容: 内容传输数据 = {
   核心话题: '候车',
@@ -113,18 +114,19 @@ async function 运行模拟(制造规划错误: boolean): Promise<{ 正文: stri
   let 调试记录: 流水线调试详情 | undefined
   try {
     let 配置 = {
-      模型: { 地址: `http://127.0.0.1:${地址.port}/v1`, 密钥: 'local', 模型: 'mock', 支持温度: false },
-      风格参数: {
-        人设: { 名称: '冷静观察者', 描述: '冷静克制地观察与记录' },
-        理论: {
-          语域: { 权力差: 0.2, 社交距离: 0.6, 语式媒介: '正式长文' as const },
-          韵律: {
-            句长倾向: '短句为主' as const,
-            典型句长区间: [8, 18] as [number, number],
-            偏好结尾标点: '。' as const,
-          },
-        },
+      模型: {
+        地址: `http://127.0.0.1:${地址.port}/v1`,
+        密钥: 'local',
+        模型: 'mock',
+        是否支持函数调用: false,
+        支持温度: false,
+        支持JSON模式: true,
+        规划温度: 0.3,
+        渲染温度: 0.65,
+        规划最多轮次: 3,
+        渲染最多轮次: 1,
       },
+      风格参数: structuredClone(测试风格参数示例),
       调试回调: (详情: 流水线调试详情): void => {
         调试记录 = 详情
       },

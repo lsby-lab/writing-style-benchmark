@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict'
+import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { 内容模型 } from '../src/model/ir/content-model.js'
 import { 话语计划 } from '../src/model/ir/discourse-plan.js'
@@ -85,7 +85,7 @@ await test('礼貌、言语行为与词汇映射理论拒绝重复、缺失与�
   let m1 = 话语.获得提及('m1')
   let m2 = 话语.获得提及('m2')
 
-  assert.equal(礼貌策略理论.计算面子负担度(0.2, 0.5, '低') > 0, true)
+  assert.equal(礼貌策略理论.计算面子负担度(0.2, 0.5, '低', { 低: 0.2, 中: 0.5, 高: 0.85 }) > 0, true)
   assert.throws(
     () => 礼貌策略理论.从决策构造表(话语, [{ 提及: m1, 面子威胁度: '低', 策略: '直接无缓冲' }]),
     /缺少提及 m2/,

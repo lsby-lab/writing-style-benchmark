@@ -3,6 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/server'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { 反向委托IR写作MCP服务 } from '../src/delegated-mcp.js'
+import { 测试风格参数示例 } from '../test-support/candidate-cases.js'
 
 function 解析文本JSON(结果: CallToolResult): Record<string, unknown> {
   assert.equal(结果.content.length, 1)
@@ -21,17 +22,7 @@ await test('反向委托MCP服务支持多步说明书推进、校验打回修�
     let 第一步 = 解析文本JSON(
       await 客户端.callTool({
         name: 'ir_start',
-        arguments: {
-          task: '写一篇等待。',
-          kind: 'article',
-          style: {
-            人设: { 名称: '冷静观察者', 描述: '冷静克制地观察与记录' },
-            理论: {
-              语域: { 权力差: 0.2, 社交距离: 0.6, 语式媒介: '正式长文' },
-              韵律: { 句长倾向: '短句为主', 典型句长区间: [8, 18], 偏好结尾标点: '。' },
-            },
-          },
-        },
+        arguments: { task: '写一篇等待。', kind: 'article', style: structuredClone(测试风格参数示例) },
       }),
     )
     assert.equal(第一步.status, 'awaiting_input')

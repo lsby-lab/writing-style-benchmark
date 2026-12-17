@@ -9,12 +9,14 @@ import {
 } from './model/pipeline/writing-session.js'
 import {
   人设参数Schema,
+  排版与修辞参数Schema,
   理论参数集Schema,
   风格参数Schema,
   type IR流水线模型配置,
   type IR流水线配置,
   type 人设参数配置,
   type 可序列化IR流水线配置,
+  type 排版与修辞参数配置,
   type 理论参数集配置,
   type 风格参数配置,
 } from './model/runtime/config.js'
@@ -42,6 +44,7 @@ export {
   信息裁剪理论参数Schema,
   修辞扩展理论参数Schema,
   内容理论参数Schema,
+  排版与修辞参数Schema,
   整篇直出流水线,
   理论参数集Schema,
   礼貌理论参数Schema,
@@ -63,6 +66,7 @@ export type {
   人设参数配置,
   会话推进结果,
   可序列化IR流水线配置,
+  排版与修辞参数配置,
   模型调用记录,
   步骤说明书,
   流水线调试详情,

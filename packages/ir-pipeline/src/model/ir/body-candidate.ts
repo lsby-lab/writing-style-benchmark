@@ -19,8 +19,16 @@ export class 正文候选 {
   private readonly 结构: 正文结构
   private readonly 话语: 话语计划
   private readonly 题目类型: 'article' | 'rewrite' | 'dialogue'
+  private readonly 输出标题: boolean
+  private readonly 段落分隔符: string
 
-  public constructor(输入: { 结构: 正文结构; 话语: 话语计划; 题目类型: 'article' | 'rewrite' | 'dialogue' }) {
+  public constructor(输入: {
+    结构: 正文结构
+    话语: 话语计划
+    题目类型: 'article' | 'rewrite' | 'dialogue'
+    输出标题: boolean
+    段落分隔符: string
+  }) {
     let 解析结构 = 正文结构Schema.parse(输入.结构)
     let 期望片段 = 输入.话语.获得片段列表()
     if (解析结构.片段列表.length !== 期望片段.length) {
@@ -36,6 +44,8 @@ export class 正文候选 {
     this.结构 = 解析结构
     this.话语 = 输入.话语
     this.题目类型 = 输入.题目类型
+    this.输出标题 = 输入.输出标题
+    this.段落分隔符 = 输入.段落分隔符
   }
 
   public 获得话语(): 话语计划 {
@@ -47,7 +57,7 @@ export class 正文候选 {
   }
 
   public 获得正文(): string {
-    let 正文 = this.结构.片段列表.map((片段) => 片段.正文).join('\n\n')
-    return this.题目类型 === 'dialogue' ? 正文 : `${this.结构.标题}\n\n${正文}`
+    let 正文 = this.结构.片段列表.map((片段) => 片段.正文).join(this.段落分隔符)
+    return this.输出标题 ? `${this.结构.标题}${this.段落分隔符}${正文}` : 正文
   }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { 叠加IR, 导出IR快照 } from '../src/model/ir/ir.js'
 import { 编译IR渲染清单 } from '../src/model/pipeline/render-manifest.js'
-import { 构造完整IR示例 } from '../test-support/candidate-cases.js'
+import { 构造完整IR示例, 测试风格参数示例 } from '../test-support/candidate-cases.js'
 
 await test('叠加IR支持行多态增量推进并安全覆盖同名字段', (): void => {
   let { ir } = 构造完整IR示例()
@@ -14,10 +14,10 @@ await test('叠加IR支持行多态增量推进并安全覆盖同名字段', ():
 
 await test('渲染清单编译支持全篇且对缺失注解立即报错', (): void => {
   let { ir } = 构造完整IR示例()
-  let 清单 = 编译IR渲染清单(ir)
+  let 清单 = 编译IR渲染清单(ir, 测试风格参数示例)
   assert.match(清单, /【片段 s】/)
   assert.match(清单, /言语行为=/)
 
   let 残缺 = 叠加IR(ir, { 韵律封装: new Map() })
-  assert.throws(() => 编译IR渲染清单(残缺), /缺少渲染必需的表达注解/)
+  assert.throws(() => 编译IR渲染清单(残缺, 测试风格参数示例), /缺少渲染必需的表达注解/)
 })

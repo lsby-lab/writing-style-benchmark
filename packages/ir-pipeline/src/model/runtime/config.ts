@@ -16,32 +16,47 @@ export type IR流水线模型配置 = {
   地址: string
   密钥: string
   模型: string
-  是否支持函数调用?: boolean | undefined
-  支持温度?: boolean | undefined
-  支持JSON模式?: boolean | undefined
+  是否支持函数调用: boolean
+  支持温度: boolean
+  支持JSON模式: boolean
+  规划温度: number
+  渲染温度: number
+  规划最多轮次: number
+  渲染最多轮次: number
 }
 
 export let 人设参数Schema = z
   .object({
     名称: z.string().trim().min(1).describe('说话人角色名称'),
     描述: z.string().trim().min(1).describe('说话人的性格、姿态与称呼等整体描述'),
+    听话人: z.string().trim().min(1).describe('听话人或目标受众名称'),
+    听话人描述: z.string().trim().min(1).describe('听话人的身份、关系或交互姿态描述'),
   })
   .strict()
 
 export type 人设参数配置 = z.infer<typeof 人设参数Schema>
 
+export let 排版与修辞参数Schema = z
+  .object({
+    输出标题: z.boolean().describe('是否在最终成文中输出标题'),
+    段落分隔符: z.string().describe('片段之间的拼接分隔符'),
+  })
+  .strict()
+
+export type 排版与修辞参数配置 = z.infer<typeof 排版与修辞参数Schema>
+
 export let 理论参数集Schema = z
   .object({
     语域: 语域理论.参数Schema,
-    内容: 内容构建理论.参数Schema.optional(),
-    话语: 话语组织理论.参数Schema.optional(),
-    礼貌: 礼貌策略理论.参数Schema.optional(),
-    行为: 言语行为理论.参数Schema.optional(),
-    评价: 评价与级差理论.参数Schema.optional(),
-    裁剪: 信息裁剪理论.参数Schema.optional(),
-    扩展: 修辞扩展理论.参数Schema.optional(),
-    结构: 信息结构理论.参数Schema.optional(),
-    词汇: 词汇映射理论.参数Schema.optional(),
+    内容: 内容构建理论.参数Schema,
+    话语: 话语组织理论.参数Schema,
+    礼貌: 礼貌策略理论.参数Schema,
+    行为: 言语行为理论.参数Schema,
+    评价: 评价与级差理论.参数Schema,
+    裁剪: 信息裁剪理论.参数Schema,
+    扩展: 修辞扩展理论.参数Schema,
+    结构: 信息结构理论.参数Schema,
+    词汇: 词汇映射理论.参数Schema,
     韵律: 韵律封装理论.参数Schema,
   })
   .strict()
@@ -53,10 +68,8 @@ export let 风格参数Schema = z
   .object({
     人设: 人设参数Schema,
     理论: 理论参数集Schema,
-    风格例句: z
-      .array(z.string().trim().min(1))
-      .optional()
-      .describe('可选的表层渲染例句列表；传入时在最终渲染阶段作为语感示范，不传则不注入'),
+    风格例句: z.array(z.string().trim().min(1)).describe('表层渲染例句列表；为空数组时不注入'),
+    排版与修辞: 排版与修辞参数Schema.describe('成文排版格式与表层修辞约束配置'),
   })
   .strict()
 
@@ -81,9 +94,13 @@ export function 脱敏流水线配置(配置: IR流水线配置): 可序列化IR
       地址: 配置.模型.地址,
       密钥: 配置.模型.密钥 === '' ? '' : '***',
       模型: 配置.模型.模型,
-      ...(配置.模型.是否支持函数调用 !== undefined ? { 是否支持函数调用: 配置.模型.是否支持函数调用 } : {}),
-      ...(配置.模型.支持温度 !== undefined ? { 支持温度: 配置.模型.支持温度 } : {}),
-      ...(配置.模型.支持JSON模式 !== undefined ? { 支持JSON模式: 配置.模型.支持JSON模式 } : {}),
+      是否支持函数调用: 配置.模型.是否支持函数调用,
+      支持温度: 配置.模型.支持温度,
+      支持JSON模式: 配置.模型.支持JSON模式,
+      规划温度: 配置.模型.规划温度,
+      渲染温度: 配置.模型.渲染温度,
+      规划最多轮次: 配置.模型.规划最多轮次,
+      渲染最多轮次: 配置.模型.渲染最多轮次,
     }
   }
   return 结果
