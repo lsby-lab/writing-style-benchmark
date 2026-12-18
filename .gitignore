@@ -7,3 +7,5 @@ runs/
 *.tsbuildinfo
 /baselines
 /.cache/embeddings/
+
+.key-recovery/
