@@ -5,6 +5,8 @@ import {
   type 理论参数集配置,
   type 自主写作模型配置,
 } from '@lsby/writing-style-benchmark-ir-pipeline'
+import fs from 'node:fs'
+import path from 'node:path'
 import { 生成实现, type 生成输入 } from '../../../base/generative.js'
 
 export type 自主写作基准配置 = {
@@ -46,8 +48,44 @@ export class 基准自主写作实现 extends 生成实现 {
       人设: this.原始配置.人设,
       理论: this.原始配置.理论,
       成文排版: this.原始配置.成文排版,
-      归档目录: 输入.记录目录,
     })
+    if (输入.记录目录 !== undefined && 输入.记录目录.trim() !== '') {
+      let 输出目录 = path.resolve(输入.记录目录)
+      fs.mkdirSync(输出目录, { recursive: true })
+      fs.writeFileSync(
+        path.join(输出目录, 'content-model.json'),
+        JSON.stringify(结果.最终IR.内容.导出快照(), null, 2),
+        'utf8',
+      )
+      fs.writeFileSync(
+        path.join(输出目录, 'discourse-plan.json'),
+        JSON.stringify(结果.最终IR.话语.导出快照(), null, 2),
+        'utf8',
+      )
+      fs.writeFileSync(path.join(输出目录, 'agent-events.json'), JSON.stringify(结果.事件日志, null, 2), 'utf8')
+      fs.writeFileSync(
+        path.join(输出目录, 'execution-meta.json'),
+        JSON.stringify(
+          {
+            模式: '模型主导自由演进(@lsby/ai-agent)',
+            生成时间: new Date().toISOString(),
+            模型: 模型配置.模型,
+            写作任务: 输入.写作任务,
+            题目类型: 输入.题目.kind,
+            写作说明: 结果.写作说明,
+            有效理论约束: 结果.有效理论约束,
+            总耗时毫秒: 结果.总耗时毫秒,
+            操作轨迹: 结果.操作轨迹,
+            用量列表: 结果.用量列表,
+            审计汇总: 结果.审计汇总,
+          },
+          null,
+          2,
+        ),
+        'utf8',
+      )
+      fs.writeFileSync(path.join(输出目录, 'result.txt'), 结果.正文, 'utf8')
+    }
     return 结果.正文
   }
 }

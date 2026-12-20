@@ -1,6 +1,4 @@
 import { 智能体, 智能体工具, type 智能体事件 } from '@lsby/ai-agent'
-import fs from 'node:fs'
-import path from 'node:path'
 import OpenAI from 'openai'
 import { z } from 'zod'
 import { z as z3 } from 'zod/v3'
@@ -19,17 +17,18 @@ export type 模型主导写作输入 = Readonly<{
   人设: 人设参数配置
   理论: 理论参数集配置
   成文排版?: 成文排版参数配置 | undefined
-  归档目录?: string | undefined
 }>
 
 export type 模型主导写作结果 = Readonly<{
   最终IR: 可渲染IR
   正文: string
+  写作说明: string
+  有效理论约束: Record<string, Record<string, unknown>>
   操作轨迹: readonly string[]
   事件日志: readonly 智能体事件[]
   用量列表: readonly 模型用量[]
+  审计汇总: ReturnType<智能体['读取模型审计汇总']>
   总耗时毫秒: number
-  输出目录: string | null
 }>
 
 let 运行选项Schema = z
@@ -174,54 +173,19 @@ export class 模型主导写作运行器 {
     }
 
     let 总耗时毫秒 = Date.now() - 开始时间
-    let 实际输出目录: string | null = null
-    if (输入.归档目录 !== undefined && 输入.归档目录.trim() !== '') {
-      实际输出目录 = path.resolve(输入.归档目录)
-      fs.mkdirSync(实际输出目录, { recursive: true })
-      fs.writeFileSync(
-        path.join(实际输出目录, 'content-model.json'),
-        JSON.stringify(最终IR.内容.导出快照(), null, 2),
-        'utf8',
-      )
-      fs.writeFileSync(
-        path.join(实际输出目录, 'discourse-plan.json'),
-        JSON.stringify(最终IR.话语.导出快照(), null, 2),
-        'utf8',
-      )
-      fs.writeFileSync(path.join(实际输出目录, 'agent-events.json'), JSON.stringify(事件日志, null, 2), 'utf8')
-      let 交付解析 = 最终交付Schema.safeParse(回合.结果)
-      fs.writeFileSync(
-        path.join(实际输出目录, 'execution-meta.json'),
-        JSON.stringify(
-          {
-            模式: '模型主导自由演进(@lsby/ai-agent)',
-            生成时间: new Date().toISOString(),
-            模型: this.模型连接.model,
-            写作任务: 输入.写作任务,
-            题目类型: 输入.题目类型,
-            写作说明: 交付解析.success ? 交付解析.data.写作说明 : '已完成自主规划与正文提交',
-            有效理论约束: 有效约束,
-            总耗时毫秒,
-            操作轨迹: 工作台.获得操作轨迹(),
-            用量列表: 回合.用量,
-            审计汇总: 智能体实例.读取模型审计汇总(),
-          },
-          null,
-          2,
-        ),
-        'utf8',
-      )
-      fs.writeFileSync(path.join(实际输出目录, 'result.txt'), 最终正文, 'utf8')
-    }
+    let 交付解析 = 最终交付Schema.safeParse(回合.结果)
+    let 写作说明 = 交付解析.success ? 交付解析.data.写作说明 : '已完成自主规划与正文提交'
 
     return {
       最终IR,
       正文: 最终正文,
+      写作说明,
+      有效理论约束: 有效约束,
       操作轨迹: 工作台.获得操作轨迹(),
       事件日志,
       用量列表: 回合.用量,
+      审计汇总: 智能体实例.读取模型审计汇总(),
       总耗时毫秒,
-      输出目录: 实际输出目录,
     }
   }
 }

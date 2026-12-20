@@ -1,4 +1,3 @@
-import { 自主写作MCP服务 } from './model/autonomous/autonomous-mcp.js'
 import { 写作IR工作台, type 自主写作工作台配置, type 部分写作IR } from './model/autonomous/ir-workbench.js'
 import {
   模型主导写作运行器,
@@ -53,7 +52,6 @@ export {
   礼貌理论参数Schema,
   编译IR渲染清单,
   脱敏写作配置,
-  自主写作MCP服务,
   规划错误,
   言语行为理论参数Schema,
   评价理论参数Schema,
