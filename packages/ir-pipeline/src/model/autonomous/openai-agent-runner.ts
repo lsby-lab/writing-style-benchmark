@@ -1,7 +1,6 @@
 import { 智能体, 智能体工具, type 智能体事件 } from '@lsby/ai-agent'
 import OpenAI from 'openai'
 import { z } from 'zod'
-import { z as z3 } from 'zod/v3'
 import type { 题目类型 } from '../ir/ir-planner.js'
 import type { 可渲染IR } from '../ir/ir.js'
 import { 提取有效理论约束, type 人设参数配置, type 成文排版参数配置, type 理论参数集配置 } from '../runtime/config.js'
@@ -35,12 +34,12 @@ let 运行选项Schema = z
   .object({ 最大轮次: z.number().int().min(5).max(80).optional(), 温度: z.number().min(0).max(2).optional() })
   .strict()
 
-let 工具通用返回值Schema = z3.object({ 结果: z3.enum(['成功', '失败']) }).passthrough()
+let 工具通用返回值Schema = z.object({ 结果: z.enum(['成功', '失败']) }).passthrough()
 
-let 最终交付Schema = z3
+let 最终交付Schema = z
   .object({
-    写作说明: z3.string().min(1).describe('简述本次自主选用的语域参数、话语组织与表达策略'),
-    已完成提交: z3.boolean().describe('是否已调用 submit_article 完成最终正文提交'),
+    写作说明: z.string().min(1).describe('简述本次自主选用的语域参数、话语组织与表达策略'),
+    已完成提交: z.boolean().describe('是否已调用 submit_article 完成最终正文提交'),
   })
   .strict()
 
