@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { 叠加IR, 导出IR快照 } from '../src/model/ir/ir.js'
-import { 编译IR渲染清单 } from '../src/model/pipeline/render-manifest.js'
+import { 编译IR渲染清单 } from '../src/model/render/render-manifest.js'
 import { 构造完整IR示例, 测试风格参数示例 } from '../test-support/candidate-cases.js'
 
 await test('叠加IR支持行多态增量推进并安全覆盖同名字段', (): void => {

@@ -33,7 +33,7 @@ export let 词汇映射理论参数Schema = z
 
 export type 词汇映射理论参数 = z.infer<typeof 词汇映射理论参数Schema>
 
-let 词汇映射决策Schema = z
+export let 词汇映射决策Schema = z
   .object({
     提及决策: z
       .array(

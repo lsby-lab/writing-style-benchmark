@@ -69,6 +69,21 @@ export type 基础IR = Readonly<{
   人设: 全局人设假设
 }>
 
+export type 可渲染IR = 基础IR &
+  Readonly<{
+    内容: 内容模型
+    话语: 话语计划
+    语域?: 语域注解 | undefined
+    礼貌策略?: ReadonlyMap<命题提及, 礼貌策略注解> | undefined
+    言语行为?: ReadonlyMap<命题提及, 言语行为注解> | undefined
+    评价策略?: ReadonlyMap<命题提及, 评价策略注解> | undefined
+    信息裁剪?: ReadonlyMap<命题提及, 信息裁剪注解> | undefined
+    修辞扩展?: ReadonlyMap<命题提及, 修辞扩展注解> | undefined
+    信息结构?: ReadonlyMap<命题提及, 信息结构注解> | undefined
+    词汇映射?: ReadonlyMap<命题提及, 词汇映射注解> | undefined
+    韵律封装?: ReadonlyMap<命题提及, 韵律封装注解> | undefined
+  }>
+
 export type 完整IR = 基础IR &
   Readonly<{
     内容: 内容模型

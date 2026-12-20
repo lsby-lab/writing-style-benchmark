@@ -33,7 +33,7 @@ export let 修辞扩展理论参数Schema = z
 
 export type 修辞扩展理论参数 = z.infer<typeof 修辞扩展理论参数Schema>
 
-function 构造修辞扩展决策Schema(
+export function 构造修辞扩展决策Schema(
   最大卫星数: number,
 ): z.ZodType<{
   提及决策: Array<{

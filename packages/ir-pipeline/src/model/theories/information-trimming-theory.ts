@@ -29,7 +29,7 @@ export let 信息裁剪理论参数Schema = z
 
 export type 信息裁剪理论参数 = z.infer<typeof 信息裁剪理论参数Schema>
 
-let 信息裁剪决策Schema = z
+export let 信息裁剪决策Schema = z
   .object({
     提及决策: z
       .array(

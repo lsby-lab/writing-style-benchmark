@@ -117,6 +117,9 @@ importers:
 
   packages/ir-pipeline:
     dependencies:
+      '@lsby/ai-agent':
+        specifier: ^0.2.1
+        version: 0.2.1
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
@@ -628,6 +631,16 @@ packages:
     resolution: {integrity: sha512-QAfC0vQ/Wgu8LptV5kgXUg9BpNEpulMaNG5M26CsomAOmcKlD/0Asaa3+xwrbujdvfHgqNo1guK0vHzAQuAJgw==}
     engines: {node: '>=20'}
 
+  '@lsby/ai-agent@0.2.1':
+    resolution: {integrity: sha512-iQXw9vhtFngrnIJau1JHzbTMmfBZclchAh+oXIxd3YuTkjVV1hTDoP+LJBUCVev5Vp37yJb1nx9eBmxHLRtZcQ==}
+    engines: {node: '>=20'}
+
+  '@lsby/ai-call@0.1.1':
+    resolution: {integrity: sha512-mRgpONxQYhujsZ8LsDi7KsPYKiJhRu1UgTbLStpYsm6p58eTKWIakbeh+R2+Z4yiIGCgw9XuYsdzv4yZTmxOrw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      openai: ^5.23.2
+
   '@lsby/eslint-config@0.5.6':
     resolution: {integrity: sha512-Z22ayQlJikGoHvM/uOW9SyvqO+NFg/phg6UPTfeHDDS3LTUQ+mEscH1J2E1SlOUS1GAe/dZ/ixNVE4s1OhMM9Q==}
     peerDependencies:
@@ -931,7 +944,7 @@ packages:
     resolution: {integrity: sha512-BnlDzDYQoplTsZSvPi86CNzmbcb07X8ufR8fk1zivaiEJlXJkiq1MQyDCVmlWcsWbj6aWXqHnrwwevbrm/Saig==}
 
   braces@3.0.3:
-    resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==, tarball: https://registry.npmjs.org/braces/-/braces-3.0.3.tgz}
+    resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==}
     engines: {node: '>=8'}
 
   call-bind-apply-helpers@1.0.2:
@@ -1523,6 +1536,18 @@ packages:
 
   openai@4.104.0:
     resolution: {integrity: sha512-p99EFNsA/yX6UhVO93f5kJsDRLAg+CTA2RBqdHK4RtK8u5IJw32Hyb2dTGKbnnFmnuoBv5r7Z2CURI9sGZpSuA==}
+    hasBin: true
+    peerDependencies:
+      ws: ^8.18.0
+      zod: ^3.23.8
+    peerDependenciesMeta:
+      ws:
+        optional: true
+      zod:
+        optional: true
+
+  openai@5.23.2:
+    resolution: {integrity: sha512-MQBzmTulj+MM5O8SKEk/gL8a7s5mktS9zUtAkU257WjvobGc9nKcBuVwjyEEcb9SI8a8Y2G/mzn3vm9n1Jlleg==}
     hasBin: true
     peerDependencies:
       ws: ^8.18.0
@@ -2189,6 +2214,22 @@ snapshots:
     transitivePeerDependencies:
       - encoding
       - ws
+
+  '@lsby/ai-agent@0.2.1':
+    dependencies:
+      '@lsby/ai-call': 0.1.1(openai@5.23.2(zod@3.25.76))
+      jsonrepair: 3.15.0
+      openai: 5.23.2(zod@3.25.76)
+      zod: 3.25.76
+      zod-to-json-schema: 3.24.6(zod@3.25.76)
+    transitivePeerDependencies:
+      - ws
+
+  '@lsby/ai-call@0.1.1(openai@5.23.2(zod@3.25.76))':
+    dependencies:
+      jsonrepair: 3.15.0
+      openai: 5.23.2(zod@3.25.76)
+      zod: 3.25.76
 
   '@lsby/eslint-config@0.5.6(@lsby/eslint-plugin@0.2.1(eslint@9.39.2))(@types/eslint@9.6.1)(eslint-config-prettier@10.1.8(eslint@9.39.2))(eslint-plugin-jsdoc@62.0.0(eslint@9.39.2))(eslint-plugin-sort-class-members@1.21.0(eslint@9.39.2))(eslint@9.39.2)(typescript-eslint@8.52.0(eslint@9.39.2)(typescript@5.9.3))(typescript@5.9.3)':
     dependencies:
@@ -3119,6 +3160,10 @@ snapshots:
       zod: 4.6.7
     transitivePeerDependencies:
       - encoding
+
+  openai@5.23.2(zod@3.25.76):
+    optionalDependencies:
+      zod: 3.25.76
 
   optionator@0.9.4:
     dependencies:

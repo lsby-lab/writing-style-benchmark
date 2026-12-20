@@ -26,7 +26,7 @@ export let 礼貌理论参数Schema = z
 
 export type 礼貌理论参数 = z.infer<typeof 礼貌理论参数Schema>
 
-let 礼貌决策Schema = z
+export let 礼貌决策Schema = z
   .object({
     提及决策: z
       .array(

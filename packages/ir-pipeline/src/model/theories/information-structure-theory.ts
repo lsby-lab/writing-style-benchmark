@@ -25,7 +25,7 @@ export let 信息结构理论参数Schema = z
 
 export type 信息结构理论参数 = z.infer<typeof 信息结构理论参数Schema>
 
-let 信息结构决策Schema = z
+export let 信息结构决策Schema = z
   .object({
     提及决策: z
       .array(

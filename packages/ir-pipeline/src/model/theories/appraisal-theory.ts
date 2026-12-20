@@ -34,7 +34,7 @@ export let 评价理论参数Schema = z
 
 export type 评价理论参数 = z.infer<typeof 评价理论参数Schema>
 
-let 评价决策Schema = z
+export let 评价决策Schema = z
   .object({
     提及决策: z
       .array(

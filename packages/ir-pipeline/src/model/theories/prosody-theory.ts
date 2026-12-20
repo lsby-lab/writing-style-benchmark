@@ -52,7 +52,7 @@ export let 韵律封装理论参数Schema = z
 
 export type 韵律封装理论参数 = z.infer<typeof 韵律封装理论参数Schema>
 
-let 韵律决策Schema = z
+export let 韵律决策Schema = z
   .object({
     提及决策: z
       .array(

@@ -37,7 +37,7 @@ export let 言语行为理论参数Schema = z
 
 export type 言语行为理论参数 = z.infer<typeof 言语行为理论参数Schema>
 
-let 言语行为决策Schema = z
+export let 言语行为决策Schema = z
   .object({
     提及决策: z
       .array(

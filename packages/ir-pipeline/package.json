@@ -13,13 +13,13 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./delegated-mcp": {
-      "types": "./dist/delegated-mcp.d.ts",
-      "import": "./dist/delegated-mcp.js"
+    "./autonomous-mcp": {
+      "types": "./dist/model/autonomous/autonomous-mcp.d.ts",
+      "import": "./dist/model/autonomous/autonomous-mcp.js"
     }
   },
   "bin": {
-    "ir-pipeline-mcp": "./dist/delegated-mcp.js"
+    "ir-pipeline-autonomous-mcp": "./dist/model/autonomous/autonomous-mcp.js"
   },
   "files": [
     "dist",
@@ -38,6 +38,7 @@
     "tidy:all": "pnpm lint:fix && pnpm format && pnpm check:all"
   },
   "dependencies": {
+    "@lsby/ai-agent": "^0.2.1",
     "@modelcontextprotocol/server": "2.4.0",
     "jsonrepair": "^3.15.0",
     "openai": "^4.104.0",
