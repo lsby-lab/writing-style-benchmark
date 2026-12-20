@@ -12,12 +12,14 @@ await test('叠加IR支持行多态增量推进并安全覆盖同名字段', ():
   assert.ok(导出IR快照(更新后) !== null)
 })
 
-await test('渲染清单编译支持全篇且对缺失注解立即报错', (): void => {
+await test('渲染清单编译支持全篇且对缺失可选注解自动跳过', (): void => {
   let { ir } = 构造完整IR示例()
   let 清单 = 编译IR渲染清单(ir, 测试风格参数示例)
   assert.match(清单, /【片段 s】/)
   assert.match(清单, /言语行为=/)
 
   let 残缺 = 叠加IR(ir, { 韵律封装: new Map() })
-  assert.throws(() => 编译IR渲染清单(残缺, 测试风格参数示例), /缺少渲染必需的表达注解/)
+  let 残缺清单 = 编译IR渲染清单(残缺, 测试风格参数示例)
+  assert.match(残缺清单, /言语行为=/)
+  assert.doesNotMatch(残缺清单, /韵律=/)
 })

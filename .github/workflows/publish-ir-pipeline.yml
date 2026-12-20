@@ -7,8 +7,6 @@ on:
       - main
     paths:
       - 'packages/ir-pipeline/package.json'
-      - '.github/workflows/publish-ir-pipeline.yml'
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,24 +18,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          registry-url: 'https://registry.npmjs.org'
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Check and test ir-pipeline
-        run: |
-          pnpm --filter @lsby/writing-style-benchmark-ir-pipeline check:all
-          pnpm --filter @lsby/writing-style-benchmark-ir-pipeline test
 
       - name: Check if version already published
         id: check_version
@@ -52,6 +32,28 @@ jobs:
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Setup pnpm
+        if: steps.check_version.outputs.published == 'false'
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        if: steps.check_version.outputs.published == 'false'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        if: steps.check_version.outputs.published == 'false'
+        run: pnpm install --frozen-lockfile
+
+      - name: Check and test ir-pipeline
+        if: steps.check_version.outputs.published == 'false'
+        run: |
+          pnpm --filter @lsby/writing-style-benchmark-ir-pipeline check:all
+          pnpm --filter @lsby/writing-style-benchmark-ir-pipeline test
 
       - name: Publish to npm
         if: steps.check_version.outputs.published == 'false'
