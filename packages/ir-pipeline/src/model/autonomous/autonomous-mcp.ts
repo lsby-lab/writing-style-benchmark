@@ -30,7 +30,9 @@ export class 自主写作MCP服务 {
         task: z.string().trim().min(1).describe('用户的完整写作任务描述（含题材、要求与字数等）'),
         kind: z
           .enum(['article', 'rewrite', 'dialogue'])
-          .describe('任务类型（article=写作，rewrite=改写/重写/转写，dialogue=对话回复）'),
+          .describe(
+            '任务类型（article=写作，rewrite=改写/重写/转写，dialogue=对话/台词：任务描述说话情境，产出说出口的话）',
+          ),
         persona: 人设参数Schema.describe('说话人角色名称与性格描述'),
         theoryParams: 理论参数集Schema.describe('11项语言学理论参数；不控制的理论或字段必须显式传 null，不可省略'),
         layout: 成文排版参数Schema.optional().describe('可选的成文排版配置（是否输出标题、段落分隔符）'),
