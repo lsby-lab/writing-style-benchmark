@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { 题目类型 } from '../ir/ir-planner.js'
+import { 构造任务模式规划约束, 获得任务模式标签, type 题目类型 } from '../ir/ir-planner.js'
 import { 规划错误 } from '../ir/plan-errors.js'
 import { 提取有效理论约束, type 人设参数配置, type 理论参数集配置 } from '../runtime/config.js'
 import { 评价与级差理论 } from '../theories/appraisal-theory.js'
@@ -89,7 +89,8 @@ export async function 规划流水线(输入: {
     '你负责为一次写作设计流水线：决定启用哪些语言学理论，并为每个启用的理论确定全部参数。',
     [
       `说话人：${JSON.stringify(输入.人设)}`,
-      `任务类型：${输入.题目类型}`,
+      `任务类型：${获得任务模式标签(输入.题目类型)}`,
+      构造任务模式规划约束(输入.题目类型),
       `写作任务：${输入.写作任务}`,
       ...(输入.参考例句.length === 0
         ? []

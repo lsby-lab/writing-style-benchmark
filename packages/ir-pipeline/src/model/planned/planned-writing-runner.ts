@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { 构造工作台风格 } from '../autonomous/ir-workbench-slices.js'
 import { 正文候选, 正文结构Schema } from '../ir/body-candidate.js'
 import type { 命题提及, 话语计划 } from '../ir/discourse-plan.js'
-import { 构造基础IR, type 题目类型 } from '../ir/ir-planner.js'
+import { 构造任务模式成文系统提示, 构造基础IR, type 题目类型 } from '../ir/ir-planner.js'
 import type {
   信息结构注解,
   信息裁剪注解,
@@ -219,8 +219,10 @@ export class 规划写作运行器 {
     let 句长区间 = 计划.韵律.典型句长区间
     let 候选 = await 模型.调用JSON(
       '成文',
-      '你是受限表层写作者，依据固定内容与话语计划完成自然的中文作品。',
-      [构造全篇正文提示(编译IR渲染清单(最终IR, 风格), 提示任务, 风格), 构造句长要求(句长区间)].join('\n'),
+      构造任务模式成文系统提示(输入.题目类型),
+      [构造全篇正文提示(编译IR渲染清单(最终IR, 风格), 提示任务, 风格, 输入.题目类型), 构造句长要求(句长区间)].join(
+        '\n',
+      ),
       正文结构Schema.transform((结构) => new 正文候选({ 结构, 话语, ...成文排版 })),
       { 温度: this.选项.创作温度 },
     )

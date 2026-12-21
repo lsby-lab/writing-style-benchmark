@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { 正文候选, 正文结构Schema } from '../ir/body-candidate.js'
 import { 内容传输Schema } from '../ir/content-schema.js'
 import { 话语计划传输Schema } from '../ir/discourse-schema.js'
-import { 构造基础IR, type 题目类型 } from '../ir/ir-planner.js'
+import { 构造任务模式成文系统提示, 构造基础IR, type 题目类型 } from '../ir/ir-planner.js'
 import type { 可渲染IR } from '../ir/ir.js'
 import { 构造全篇正文提示, 编译IR渲染清单 } from '../render/render-manifest.js'
 import {
@@ -296,9 +296,9 @@ export class 写作IR工作台 {
           }
           let 渲染风格 = 构造工作台风格(this.人设, this.成文排版, this.理论, 可渲染.语域)
           let 清单 = 编译IR渲染清单(可渲染, 渲染风格)
-          let 渲染提示 = 构造全篇正文提示(清单, this.ir.提示任务, 渲染风格)
+          let 渲染提示 = 构造全篇正文提示(清单, this.ir.提示任务, 渲染风格, this.ir.题目类型)
           this.操作轨迹.push('编译渲染清单')
-          return { 系统提示: '你是受限表层写作者，依据固定内容与话语计划完成自然的中文作品。', 渲染清单: 渲染提示 }
+          return { 系统提示: 构造任务模式成文系统提示(this.ir.题目类型), 渲染清单: 渲染提示 }
         },
       },
       {

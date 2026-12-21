@@ -2,10 +2,11 @@ import { z } from 'zod'
 import type { 内容模型 } from '../ir/content-model.js'
 import { 话语计划 } from '../ir/discourse-plan.js'
 import { 话语计划传输Schema } from '../ir/discourse-schema.js'
+import { 构造任务模式话语约束, type 题目类型 } from '../ir/ir-planner.js'
 import type { 人设参数配置 } from '../runtime/config.js'
 import { 语言学理论, type 模型调用器 } from './type/theory-types.js'
 
-export type 话语理论输入 = Readonly<{ 提示任务: string; 内容: 内容模型 }>
+export type 话语理论输入 = Readonly<{ 提示任务: string; 内容: 内容模型; 题目类型?: 题目类型 | undefined }>
 
 export type 话语预计算约束 = Readonly<{
   合法范围内参照事件: ReadonlyArray<{ 时间范围key: string; 参照事件key列表: readonly string[] }>
@@ -91,13 +92,13 @@ export class 话语组织理论 extends 语言学理论<话语理论输入, 话�
     let 话语 = await this.模型.调用JSON(
       '话语片段规划',
       '你负责安排讲述顺序，在固定内容上组织具有时间参照的话语片段。',
-      this.构造提示(ir.提示任务, ir.内容),
+      this.构造提示(ir.提示任务, ir.内容, ir.题目类型),
       话语计划传输Schema.transform((数据) => new 话语计划(ir.内容, 数据)),
     )
     return { 话语 }
   }
 
-  private 构造提示(任务: string, 内容: 内容模型): string {
+  private 构造提示(任务: string, 内容: 内容模型, 题目类型?: 题目类型): string {
     let 合并指导 =
       this.参数.段落合并倾向 === '短段明快'
         ? '输出有序的话语片段作为文章的自然段落。遵循「短段明快」倾向，允许按动作节拍、情绪转折或独立观察拆出短小精悍的片段（包括单条提及成段），保持节奏利落。每段提供时间范围、该范围内的参照事件和视角主体（引用实体key），静态片段参照事件可填 null。'
@@ -121,6 +122,7 @@ export class 话语组织理论 extends 语言学理论<话语理论输入, 话�
       `【预计算】时间范围合法切换关系（禁止使用未列出的细化/概括）：${JSON.stringify(范围切换关系)}`,
       `【预计算】事件严格先后闭包（早于当前参照的事件必须用已然或局部回望）：${JSON.stringify(事件先后参考)}`,
       '【理论原理与工程定位】本阶段对应经典 NLG 的「话语规划（Document Structuring）」，融合 Reichenbach (1947) 参照时间逻辑（以参照事件为锚点判定已然/未然）、叙事学时序与视角理论（顺叙/局部回望/回忆与视角主体）以及话语关系建模。以上三张【预计算】表已为你算好全部传递闭包与合法选项，请严格查表填写，不要凭感觉猜测。',
+      构造任务模式话语约束(题目类型 ?? 'article'),
       叙事指导,
       合并指导,
       '切分片段时仅在时间范围相同（或父范围包含子范围）时才合并收拢在同一片段中，不同时间范围的命题须放在对应范围的片段中或使用局部回望，且各片段「目标字数」之和须匹配任务要求的整体篇幅。',
