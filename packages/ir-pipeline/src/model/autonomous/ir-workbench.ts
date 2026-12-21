@@ -49,6 +49,32 @@ export type 工具定义 = Readonly<{
   执行: (原始参数: unknown) => unknown
 }>
 
+let 批量步骤Schema = z
+  .object({
+    tool: z.enum([
+      'set_content',
+      'plan_discourse',
+      'apply_register',
+      'apply_politeness',
+      'apply_speech_act',
+      'apply_appraisal',
+      'apply_trimming',
+      'apply_expansion',
+      'apply_information_structure',
+      'apply_lexical_mapping',
+      'apply_prosody',
+      'inspect_ir',
+      'compile_render_manifest',
+      'submit_article',
+    ]),
+    args: z.record(z.string(), z.unknown()).describe('对应工具的参数对象'),
+  })
+  .strict()
+
+let 批量调用输入Schema = z
+  .object({ steps: z.array(批量步骤Schema).min(1).max(20).describe('按顺序执行的工具调用步骤列表') })
+  .strict()
+
 /**
  * 纯自然语言驱动的写作 IR 工作台：
  * 每个语言学理论都是一个独立工具。智能体先构建最简可渲染 IR（内容 + 话语），
@@ -165,7 +191,7 @@ export class 写作IR工作台 {
       },
     })
 
-    return [
+    let 基础工具列表: 工具定义[] = [
       切片工具(
         'set_content',
         '【最简IR必需-第1步】构建语义内容模型（实体、时间范围、事件与命题；否定/可能/必然放入命题算子）。返回结果附带「话语预计算约束」供 plan_discourse 查表。',
@@ -298,10 +324,57 @@ export class 写作IR工作台 {
           return {
             状态: '已完成',
             正文字数: 正文.length,
-            提示: '正文已通过校验并保存。若无需继续修改，请立即调用 __submit_result__ 提交最终交付结果结束任务，切勿重复调用 submit_article。',
+            提示: '正文已通过校验并保存。若无需继续修改，请立即调用工具名精确为 __submit_result__（注意前后各两个下划线）的工具提交最终交付结果结束任务，切勿拼错为 __submit_result，也切勿重复调用 submit_article。',
           }
         },
       },
     ]
+
+    let 工具映射 = new Map<string, 工具定义>(基础工具列表.map((工具) => [工具.名称, 工具]))
+
+    let 批量工具: 工具定义 = {
+      名称: 'batch_tools',
+      描述: '【高效融合调用】按顺序批量执行多个工作台工具（推荐在 plan_discourse 成功后，用它一轮打包多个可选理论 + compile_render_manifest）。采用断点保留策略：某步失败时立即停止，前面成功步骤已保留在工作台状态中，下一轮只需修正失败步骤即可。',
+      输入Schema: 批量调用输入Schema,
+      输入JsonSchema: z.toJSONSchema(批量调用输入Schema) as Record<string, unknown>,
+      执行: (原始参数: unknown): unknown => {
+        let { steps } = 批量调用输入Schema.parse(原始参数)
+        let 步骤结果: Record<string, unknown>[] = []
+        for (let 索引 = 0; 索引 < steps.length; 索引++) {
+          let 步骤 = steps[索引]
+          if (步骤 === undefined) continue
+          let 目标工具 = 工具映射.get(步骤.tool)
+          if (目标工具 === undefined) {
+            return {
+              全部成功: false,
+              已完成步数: 步骤结果.length,
+              失败步骤索引: 索引,
+              失败工具: 步骤.tool,
+              错误信息: `未知的批量子工具: ${步骤.tool}`,
+              步骤结果,
+            }
+          }
+          try {
+            let 输出 = 目标工具.执行(步骤.args)
+            步骤结果.push({ index: 索引, tool: 步骤.tool, status: '成功', output: 输出 })
+          } catch (错误) {
+            let 错误信息 = 错误 instanceof Error ? 错误.message : String(错误)
+            步骤结果.push({ index: 索引, tool: 步骤.tool, status: '失败', error: 错误信息 })
+            return {
+              全部成功: false,
+              已完成步数: 步骤结果.filter((项) => 项['status'] === '成功').length,
+              失败步骤索引: 索引,
+              失败工具: 步骤.tool,
+              错误信息,
+              步骤结果,
+              提示: '前面已成功的步骤状态与约束已保留在工作台中。请修正失败步骤及后续步骤后继续调用。',
+            }
+          }
+        }
+        return { 全部成功: true, 已完成步数: 步骤结果.length, 步骤结果 }
+      },
+    }
+
+    return [...基础工具列表, 批量工具]
   }
 }

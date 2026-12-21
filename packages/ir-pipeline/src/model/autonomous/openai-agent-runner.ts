@@ -49,10 +49,11 @@ function 构造系统提示(): string {
     '这里没有任何固定工作流，每个语言学理论都是你手里的一件独立工具。',
     '',
     '工作规则：',
+    '0. 高效融合调用：不要把尚未过检的 plan_discourse 和大量可选理论绑在同一个 batch_tools 中试错。请先单独调用 set_content 与 plan_discourse 确立最简 IR（拿到稳定的片段与提及 key）；一旦 plan_discourse 成功，立即使用 batch_tools 在单轮内一次打包所有你想启用的可选理论工具 + compile_render_manifest，一步拿到渲染清单。batch_tools 采用断点保留策略：若中途某步失败，前面已成功的步骤状态会保留在工作台中，下一轮只需修正失败步骤即可。',
     '1. 构建最简中间表示：先依次调用 set_content（构建实体、时间范围、事件与命题，否定/可能/必然放入命题算子）与 plan_discourse（编排片段顺序与提及序列；可严格查表 set_content 返回的「话语预计算约束」）。这两步完成后，最简可渲染 IR 即已就绪。',
     '2. 自由选择理论优化：最简 IR 就绪后，你完全自由决定还要不要使用、以及使用哪些可选理论工具（apply_register、apply_politeness、apply_speech_act、apply_appraisal、apply_trimming、apply_expansion、apply_information_structure、apply_lexical_mapping、apply_prosody）来打磨中间表示；不需要的理论可以直接跳过，不满意的切片也可以随时重新调用对应工具覆盖（注意：重调 set_content 或 plan_discourse 会清空其下游切片）。对于用户明确指定的非 null 理论参数约束，请在对应理论与成文中严格贯彻；未指定的（为 null 的）由你自主决定。若有字数区间要求，请在规划「话语」各片段目标字数总和及撰写最终正文时严格满足。',
     '3. 严守契约：每次调用工具若触发 Schema 或领域不变量报错，请根据错误信息立即修正后重试。',
-    '4. 渲染与交付：当你认为当前中间表示已经足够好时，调用 compile_render_manifest 获取渲染清单，严格依据清单中的命题、词汇映射与扩展卫星撰写结构化正文（不额外添加脱离命题依据的总结性自我评注或惯性垫话），并调用 submit_article 提交成功一次，随后立即调用 __submit_result__ 结束任务，切勿重复调用 submit_article。',
+    '4. 渲染与交付：当你认为当前中间表示已经足够好时，调用 compile_render_manifest 获取渲染清单，严格依据清单中的命题、词汇映射与扩展卫星撰写结构化正文（不额外添加脱离命题依据的总结性自我评注或惯性垫话），并调用 submit_article 提交成功一次，随后立即调用工具名精确为 __submit_result__（注意前后各有两个下划线）的工具结束任务，切勿拼错工具名或重复调用 submit_article。',
   ].join('\n')
 }
 

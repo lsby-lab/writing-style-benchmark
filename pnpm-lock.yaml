@@ -118,8 +118,8 @@ importers:
   packages/ir-pipeline:
     dependencies:
       '@lsby/ai-agent':
-        specifier: ^0.3.0
-        version: 0.3.0
+        specifier: ^0.3.1
+        version: 0.3.1
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
@@ -631,8 +631,8 @@ packages:
     resolution: {integrity: sha512-QAfC0vQ/Wgu8LptV5kgXUg9BpNEpulMaNG5M26CsomAOmcKlD/0Asaa3+xwrbujdvfHgqNo1guK0vHzAQuAJgw==}
     engines: {node: '>=20'}
 
-  '@lsby/ai-agent@0.3.0':
-    resolution: {integrity: sha512-fHVfH9YynIKwmpwLkSuP7B5eVFicKBxDmTob9OL5G6qd28DrgWpFTTkO6MnMriIM3pJe9KynDhbwuBcs/yY84w==}
+  '@lsby/ai-agent@0.3.1':
+    resolution: {integrity: sha512-yOONVs3DQCkxjtax+VfUOJb+daSe5XTTfrJOjCmT1s8Ywu5F8P0UQlzDKv8zOEScXR/cS6Wos7cHjfey/TjZSw==}
     engines: {node: '>=20'}
 
   '@lsby/ai-call@0.2.0':
@@ -802,6 +802,9 @@ packages:
   '@types/estree@1.0.10':
     resolution: {integrity: sha512-lTyOMnOcmRBzdCv6/4zUZCrEhV0xrqQiUZBZtVcbmLHBXKLnN8q89v/wKRF/Q0HbwVsqbIG3o5HDoFl9sduM+g==}
 
+  '@types/estree@1.0.11':
+    resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
+
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
 
@@ -944,7 +947,7 @@ packages:
     resolution: {integrity: sha512-BnlDzDYQoplTsZSvPi86CNzmbcb07X8ufR8fk1zivaiEJlXJkiq1MQyDCVmlWcsWbj6aWXqHnrwwevbrm/Saig==}
 
   braces@3.0.3:
-    resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==, tarball: https://registry.npmjs.org/braces/-/braces-3.0.3.tgz}
+    resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==}
     engines: {node: '>=8'}
 
   call-bind-apply-helpers@1.0.2:
@@ -2215,7 +2218,7 @@ snapshots:
       - encoding
       - ws
 
-  '@lsby/ai-agent@0.3.0':
+  '@lsby/ai-agent@0.3.1':
     dependencies:
       '@lsby/ai-call': 0.2.0(openai@5.23.2(zod@4.6.7))
       jsonrepair: 3.15.0
@@ -2369,10 +2372,12 @@ snapshots:
 
   '@types/eslint@9.6.1':
     dependencies:
-      '@types/estree': 1.0.10
+      '@types/estree': 1.0.11
       '@types/json-schema': 7.0.15
 
   '@types/estree@1.0.10': {}
+
+  '@types/estree@1.0.11': {}
 
   '@types/json-schema@7.0.15': {}
 
