@@ -34,6 +34,7 @@ export class 自主写作MCP服务 {
             '任务类型（article=写作，rewrite=改写/重写/转写，dialogue=对话/台词：任务描述说话情境，产出说出口的话）',
           ),
         persona: 人设参数Schema.describe('说话人角色名称与性格描述'),
+        listener: z.string().trim().min(1).describe('这次的话是说给谁听或写给谁看的，根据任务判断'),
         theoryParams: 理论参数集Schema.describe('11项语言学理论参数；不控制的理论或字段必须显式传 null，不可省略'),
         layout: 成文排版参数Schema.optional().describe('可选的成文排版配置（是否输出标题、段落分隔符）'),
       })
@@ -46,12 +47,13 @@ export class 自主写作MCP服务 {
           '创建纯自然语言驱动的写作会话并返回 sessionId。先调用 set_content 与 plan_discourse 建立最简可渲染 IR，再自由选择任意可选理论工具（apply_register / apply_politeness / apply_speech_act / apply_appraisal / apply_trimming / apply_expansion / apply_information_structure / apply_lexical_mapping / apply_prosody）优化，最后调用 compile_render_manifest 与 submit_article 交付。',
         inputSchema: 创建会话Schema,
       },
-      ({ task, kind, persona, theoryParams, layout }): CallToolResult => {
+      ({ task, kind, persona, listener, theoryParams, layout }): CallToolResult => {
         this.清理过期会话()
         let sessionId = globalThis.crypto.randomUUID()
         let 工作台 = new 写作IR工作台({
           写作任务: task,
           题目类型: kind,
+          听话人: listener,
           人设: persona,
           理论: theoryParams,
           成文排版: layout,
@@ -78,6 +80,7 @@ export class 自主写作MCP服务 {
     let 工具模板列表 = new 写作IR工作台({
       写作任务: '模板',
       题目类型: 'article',
+      听话人: '模板',
       人设: 默认人设,
       理论: {
         语域: null,

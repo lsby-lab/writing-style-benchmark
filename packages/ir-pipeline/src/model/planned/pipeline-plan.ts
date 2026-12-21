@@ -21,6 +21,7 @@ import { 统计例句句长参数 } from './sentence-length.js'
 export let 流水线计划Schema = z
   .object({
     理由: z.string().trim().min(1).describe('两三句话说明想要什么样的说法，以及为什么这样选'),
+    听话人: z.string().trim().min(1).describe('这次的话是说给谁听或写给谁看的，根据任务判断'),
     讲述: 讲述方式Schema.describe('开场、对读者的态度、个人经历与收尾；不适合当前任务的项填 null'),
     内容: 内容构建理论.参数Schema,
     话语: 话语组织理论.参数Schema,

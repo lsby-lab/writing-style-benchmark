@@ -36,6 +36,8 @@ export type { 部分写作IR }
 export type 自主写作工作台配置 = Readonly<{
   写作任务: string
   题目类型: 题目类型
+  /** 这次的话是说给谁听或写给谁看的。 */
+  听话人: string
   人设: 人设参数配置
   理论: 理论参数集配置
   成文排版?: 成文排版参数配置 | undefined
@@ -90,6 +92,7 @@ export class 写作IR工作台 {
 
   public constructor(配置: 自主写作工作台配置) {
     if (配置.写作任务.trim() === '') throw new Error('写作任务不能为空')
+    if (配置.听话人.trim() === '') throw new Error('听话人不能为空')
     this.人设 = 人设参数Schema.parse(配置.人设)
     this.理论 = 理论参数集Schema.parse(配置.理论)
     this.成文排版 = 成文排版参数Schema.parse(配置.成文排版 ?? { 输出标题: true, 段落分隔符: '\n\n' })
@@ -99,6 +102,7 @@ export class 写作IR工作台 {
       提示任务: 配置.写作任务.trim(),
       题目类型: 配置.题目类型,
       风格: 占位风格,
+      听话人: 配置.听话人.trim(),
     })
   }
 
