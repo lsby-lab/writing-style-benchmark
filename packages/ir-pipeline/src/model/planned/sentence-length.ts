@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { 正文候选, 正文结构Schema } from '../ir/body-candidate.js'
 import { 规划错误 } from '../ir/plan-errors.js'
 import type { 成文排版参数配置 } from '../runtime/config.js'
+import type { 韵律封装理论参数 } from '../theories/prosody-theory.js'
 import type { 模型调用器 } from '../theories/type/theory-types.js'
 
 export type 句长区间 = readonly [number, number]
@@ -20,6 +21,22 @@ export function 统计句长(正文: string): number[] {
 
 function 平均值(列表: readonly number[]): number {
   return 列表.reduce((累计, 当前) => 累计 + 当前, 0) / 列表.length
+}
+
+/** 从参考例句统计句长参数，区间取中间多数句子的范围；句子太少时无法判断，返回 null。 */
+export function 统计例句句长参数(
+  例句列表: readonly string[],
+): Pick<韵律封装理论参数, '句长倾向' | '典型句长区间'> | null {
+  let 句长 = 例句列表.flatMap(统计句长).sort((甲, 乙) => 甲 - 乙)
+  if (句长.length < 3) return null
+  let 取分位 = (比例: number): number => 句长[Math.round((句长.length - 1) * 比例)] ?? 0
+  let 平均 = 平均值(句长)
+  let 最小 = Math.max(1, Math.min(取分位(0.2), Math.floor(平均 * 0.8)))
+  let 最大 = Math.max(取分位(0.8), Math.ceil(平均 * 1.2))
+  return {
+    句长倾向: 平均 <= 10 ? '极短碎句' : 平均 <= 16 ? '短句为主' : 平均 <= 32 ? '长短交错' : '绵密长句',
+    典型句长区间: [最小, 最大],
+  }
 }
 
 /** 判断整篇平均句长偏离目标的方向；句子太少而无法继续合并时视为符合。 */

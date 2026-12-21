@@ -15,6 +15,7 @@ import { 修辞扩展理论 } from '../theories/rhetorical-expansion-theory.js'
 import { 言语行为理论 } from '../theories/speech-act-theory.js'
 import type { 模型调用器 } from '../theories/type/theory-types.js'
 import { 讲述方式Schema } from './delivery-style.js'
+import { 统计例句句长参数 } from './sentence-length.js'
 
 /** 一次写作的完整流水线计划：启用哪些理论，以及每个启用理论的全部参数。 */
 export let 流水线计划Schema = z
@@ -64,6 +65,14 @@ export function 套用指定参数(计划: 流水线计划, 理论: 理论参数
   return 流水线计划Schema.parse(原计划)
 }
 
+/** 句长以例句实测为准，不采用模型的估计；用户指定过句长时尊重用户。 */
+function 套用例句句长(计划: 流水线计划, 理论: 理论参数集配置, 参考例句: readonly string[]): 流水线计划 {
+  let 韵律 = 理论.韵律
+  if (韵律 !== null && (韵律.句长倾向 !== null || 韵律.典型句长区间 !== null)) return 计划
+  let 实测 = 统计例句句长参数(参考例句)
+  return 实测 === null ? 计划 : { ...计划, 韵律: { ...计划.韵律, ...实测 } }
+}
+
 /** 规划流水线。参考例句只在这一步可见，后续内容规划与成文只能读到计划中的选项和数字。 */
 export async function 规划流水线(输入: {
   模型: 模型调用器
@@ -98,7 +107,7 @@ export async function 规划流水线(输入: {
       '韵律的典型句长区间按一个句号到下一个句号的实际字数填写，会用来检查成文。',
       `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(流水线计划Schema))}`,
     ].join('\n'),
-    流水线计划Schema.transform((计划) => 套用指定参数(计划, 输入.理论)),
+    流水线计划Schema.transform((计划) => 套用例句句长(套用指定参数(计划, 输入.理论), 输入.理论, 输入.参考例句)),
     { 温度: 输入.温度 },
   )
 }
