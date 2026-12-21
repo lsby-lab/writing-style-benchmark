@@ -1,6 +1,6 @@
 {
   "name": "@lsby/writing-style-benchmark-ir-pipeline",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "description": "基于统一中间表示（IR）与平权语言学理论的受控写作流水线引擎",
   "repository": {
     "type": "git",
@@ -38,7 +38,6 @@
     "tidy:all": "pnpm lint:fix && pnpm format && pnpm check:all"
   },
   "dependencies": {
-    "@lsby/ai-agent": "^0.3.1",
     "@modelcontextprotocol/server": "2.4.0",
     "jsonrepair": "^3.15.0",
     "openai": "^4.104.0",

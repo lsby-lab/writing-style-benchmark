@@ -1,5 +1,5 @@
 import {
-  模型主导写作运行器,
+  规划写作运行器,
   type 人设参数配置,
   type 成文排版参数配置,
   type 理论参数集配置,
@@ -20,10 +20,10 @@ export type 可序列化自主写作基准配置 = Omit<自主写作基准配置
   模型: Omit<自主写作模型配置, '密钥'> & { 密钥: string }
 }
 
-/** 基准侧的 IR 自主写作实现：由模型自主调度语言学工具构建最简 IR、增量优化并成文。 */
+/** 基准侧的 IR 自主写作实现：由模型先规划流水线与参数，再依次执行语言学理论并成文。 */
 export class 基准自主写作实现 extends 生成实现 {
-  public readonly 名称 = 'ir-autonomous-workbench'
-  public readonly 说明 = '纯自然语言驱动的自主写作工作台（最简 IR 起步，按需选择理论工具增量优化并成文）。'
+  public readonly 名称 = 'ir-planned-pipeline'
+  public readonly 说明 = '由模型先规划启用的理论与参数，再按计划执行流水线并单独成文。'
   public override readonly 配置: 可序列化自主写作基准配置
   private readonly 原始配置: 自主写作基准配置
 
@@ -38,9 +38,15 @@ export class 基准自主写作实现 extends 生成实现 {
       throw new Error('基准自主写作实现要求显式传入题目与题目类型（kind）')
     }
     let 模型配置 = this.原始配置.模型
-    let 运行器 = new 模型主导写作运行器(
-      { baseUrl: 模型配置.地址, apiKey: 模型配置.密钥, model: 模型配置.模型, 支持温度: 模型配置.支持温度 },
-      { 最大轮次: 50, 温度: 模型配置.规划温度 },
+    let 运行器 = new 规划写作运行器(
+      {
+        baseUrl: 模型配置.地址,
+        apiKey: 模型配置.密钥,
+        model: 模型配置.模型,
+        支持温度: 模型配置.支持温度,
+        支持JSON模式: 模型配置.支持JSON模式,
+      },
+      { 创作温度: 模型配置.渲染温度, 推导温度: 模型配置.规划温度, 每步最多尝试: 模型配置.规划最多轮次 },
     )
     let 结果 = await 运行器.运行({
       写作任务: 输入.写作任务,
@@ -62,12 +68,12 @@ export class 基准自主写作实现 extends 生成实现 {
         JSON.stringify(结果.最终IR.话语.导出快照(), null, 2),
         'utf8',
       )
-      fs.writeFileSync(path.join(输出目录, 'agent-events.json'), JSON.stringify(结果.事件日志, null, 2), 'utf8')
+      fs.writeFileSync(path.join(输出目录, 'pipeline-plan.json'), JSON.stringify(结果.流水线计划, null, 2), 'utf8')
       fs.writeFileSync(
         path.join(输出目录, 'execution-meta.json'),
         JSON.stringify(
           {
-            模式: '模型主导自由演进(@lsby/ai-agent)',
+            模式: '先规划后执行流水线',
             生成时间: new Date().toISOString(),
             模型: 模型配置.模型,
             写作任务: 输入.写作任务,
@@ -76,8 +82,7 @@ export class 基准自主写作实现 extends 生成实现 {
             有效理论约束: 结果.有效理论约束,
             总耗时毫秒: 结果.总耗时毫秒,
             操作轨迹: 结果.操作轨迹,
-            用量列表: 结果.用量列表,
-            审计汇总: 结果.审计汇总,
+            调用记录: 结果.调用记录,
           },
           null,
           2,

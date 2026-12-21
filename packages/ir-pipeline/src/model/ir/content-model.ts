@@ -219,7 +219,17 @@ export class 内容模型 {
       if (集合.has(key) === false) 问题.push({ 位置, 原因: `引用不存在：${key}` })
     }
     let 语义 = (项: 内容传输数据['事件列表'][number]['核心发生'], 位置: string): void => {
-      for (let 论元 of 项.论元) 检查(实体, 论元.实体key, 位置)
+      let 已用角色 = new Set<题元角色>()
+      for (let 论元 of 项.论元) {
+        检查(实体, 论元.实体key, 位置)
+        if (已用角色.has(论元.角色)) {
+          问题.push({
+            位置,
+            原因: `题元角色「${论元.角色}」重复；每个角色只能对应一个实体，并列参与者应合为一个实体，或拆成多个事件或命题`,
+          })
+        }
+        已用角色.add(论元.角色)
+      }
     }
     for (let 项 of this.数据.事件列表) {
       检查(范围, 项.时间范围key, `事件 ${项.key}`)
@@ -262,7 +272,7 @@ export class 内容模型 {
   private 水合语义(输入: 内容传输数据['事件列表'][number]['核心发生']): 命题语义 {
     let 论元表: Partial<Record<题元角色, 话语实体>> = {}
     for (let 论元 of 输入.论元) {
-      if (论元表[论元.角色] !== undefined) throw new Error('重复题元')
+      if (论元表[论元.角色] !== undefined) throw new Error(`谓词「${输入.谓词}」的题元角色「${论元.角色}」重复`)
       论元表[论元.角色] = this.获得实体(论元.实体key)
     }
     return Object.freeze({ 谓词: 输入.谓词, 论元表: Object.freeze(论元表) })
