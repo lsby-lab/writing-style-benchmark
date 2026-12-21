@@ -34,6 +34,18 @@ function 描述校验错误(错误: unknown): string {
   return 错误 instanceof Error ? 错误.message : String(错误)
 }
 
+/** 模型在限定次数内始终无法通过某一步的校验。 */
+export class 模型校验失败 extends Error {
+  public readonly 阶段: string
+  public readonly 原因: string
+
+  public constructor(阶段: string, 轮次: number, 原因: string) {
+    super(`${阶段}连续 ${String(轮次)} 次未通过校验：${原因}`)
+    this.阶段 = 阶段
+    this.原因 = 原因
+  }
+}
+
 /** 直接调用 OpenAI 兼容接口取得 JSON，校验失败时把原因反馈给模型修正，次数用尽则报错。 */
 export class JSON模型调用器 implements 模型调用器 {
   private readonly 连接: 模型连接参数
@@ -103,7 +115,7 @@ export class JSON模型调用器 implements 模型调用器 {
         )
       }
     }
-    throw new Error(`${阶段}连续 ${String(最多轮次)} 次未通过校验：${最后原因}`)
+    throw new 模型校验失败(阶段, 最多轮次, 最后原因)
   }
 
   public 获得记录(): readonly 模型调用记录[] {

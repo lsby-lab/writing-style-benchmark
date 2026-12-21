@@ -24,7 +24,7 @@ import {
   type 成文排版参数配置,
   type 理论参数集配置,
 } from '../runtime/config.js'
-import { JSON模型调用器, type 模型调用记录, type 模型连接参数 } from '../runtime/json-model-caller.js'
+import { JSON模型调用器, 模型校验失败, type 模型调用记录, type 模型连接参数 } from '../runtime/json-model-caller.js'
 import { 评价与级差理论 } from '../theories/appraisal-theory.js'
 import { 内容构建理论 } from '../theories/content-theory.js'
 import { 话语组织理论 } from '../theories/discourse-theory.js'
@@ -66,6 +66,7 @@ let 运行选项Schema = z
     创作温度: z.number().min(0).max(2).default(0.65),
     推导温度: z.number().min(0).max(2).default(0.3),
     每步最多尝试: z.number().int().min(1).max(10).default(4),
+    内容最多重排: z.number().int().min(0).max(5).default(2),
     断句最多调整: z.number().int().min(0).max(5).default(2),
   })
   .strict()
@@ -90,6 +91,29 @@ let 中性注解 = {
 
 function 铺满提及<T>(话语: 话语计划, 值: T): ReadonlyMap<命题提及, T> {
   return new Map(话语.获得提及列表().map((提及) => [提及, 值]))
+}
+
+/** 内容的时间关系可能使讲述顺序无解，此时带着原因重新规划内容，次数用尽则报错。 */
+async function 规划内容与话语(
+  基础: Omit<可渲染IR, '内容' | '话语'>,
+  计划: 流水线计划,
+  人设: 人设参数配置,
+  模型: 模型调用器,
+  最多重排: number,
+): Promise<Pick<可渲染IR, '内容' | '话语'>> {
+  let 内容理论 = new 内容构建理论({ 模型, 参数: 计划.内容 })
+  let 话语理论 = new 话语组织理论({ 人设, 模型, 参数: 计划.话语 })
+  let 提示任务 = 基础.提示任务
+  for (let 次 = 0; ; 次++) {
+    let { 内容 } = await 内容理论.应用({ ...基础, 提示任务 })
+    try {
+      let { 话语 } = await 话语理论.应用({ ...基础, 内容 })
+      return { 内容, 话语 }
+    } catch (错误) {
+      if (错误 instanceof 模型校验失败 === false || 次 >= 最多重排) throw 错误
+      提示任务 = `${基础.提示任务}\n此前的内容规划无法安排讲述顺序，请简化时间范围与事件先后。校验原因：${错误.原因}`
+    }
+  }
 }
 
 /** 按依赖推进可选理论，互不依赖的理论同时执行。 */
@@ -188,9 +212,9 @@ export class 规划写作运行器 {
     let { 理由, 讲述: _讲述, ...理论参数 } = 计划
     let 风格 = 构造工作台风格(人设, 成文排版, 理论参数)
     let 基础 = 构造基础IR({ 原始任务: 输入.写作任务, 提示任务, 题目类型: 输入.题目类型, 风格 })
-    let { 内容 } = await new 内容构建理论({ 模型, 参数: 计划.内容 }).应用(基础)
-    let { 话语 } = await new 话语组织理论({ 人设, 模型, 参数: 计划.话语 }).应用({ ...基础, 内容 })
-    let 最终IR = await 推进可选理论({ ...基础, 内容, 话语 }, 计划, 人设, 模型)
+    let 内容与话语 = await 规划内容与话语(基础, 计划, 人设, 模型, this.选项.内容最多重排)
+    let { 话语 } = 内容与话语
+    let 最终IR = await 推进可选理论({ ...基础, ...内容与话语 }, 计划, 人设, 模型)
 
     let 句长区间 = 计划.韵律.典型句长区间
     let 候选 = await 模型.调用JSON(
