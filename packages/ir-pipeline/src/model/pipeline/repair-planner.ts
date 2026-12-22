@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { 提及标注槽位, type 写作IR槽位 } from '../ir/ir.js'
 import { 编译渲染清单, type 可渲染IR } from '../render/render-manifest.js'
-import type { 模型调用器 } from '../theories/type/theory-types.js'
+import { 获得理论层, type 模型调用器 } from '../theories/type/theory-types.js'
 import { 修复节点Schema, 流水线图, 边Schema, type 节点传输数据, type 边传输数据 } from './pipeline-graph.js'
 import { 构造固定说明, 规划系统提示 } from './pipeline-planner.js'
 import { 全部理论定义 } from './theory-registry.js'
@@ -42,7 +42,7 @@ export async function 规划修复流水线(输入: {
   温度: number
 }): Promise<修复计划> {
   let 修复上下文 = { 讲述: 输入.ir.讲述, 已有槽位: 列出已有槽位(输入.ir) }
-  let 表达层理论 = 全部理论定义.filter((定义) => 定义.说明书.写入 !== '内容' && 定义.说明书.写入 !== '讲述')
+  let 表达层理论 = 全部理论定义.filter((定义) => 获得理论层(定义.说明书) === '表达')
   let 可限定理论 = 表达层理论.filter((定义) => 提及标注槽位.has(定义.说明书.写入))
   return 输入.模型.调用JSON(
     '修复规划',

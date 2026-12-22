@@ -1,6 +1,6 @@
 import { 合并写作IR, 覆盖写作IR, type 写作IR, type 写作IR增量 } from '../ir/ir.js'
 import { 模型校验失败 } from '../runtime/json-model-caller.js'
-import type { 模型调用器 } from '../theories/type/theory-types.js'
+import { 获得理论层, type 模型调用器 } from '../theories/type/theory-types.js'
 import type { 流水线图, 理论节点 } from './pipeline-graph.js'
 import { 获得理论定义 } from './theory-registry.js'
 
@@ -50,8 +50,10 @@ export class 流水线执行器 {
     return [...this.记录列表]
   }
 
-  private 获得可见IR(key: string, 起点: 写作IR): 写作IR {
-    return this.叠加产物(起点, this.图.获得祖先(key))
+  /** 节点看到起点与祖先产物叠加后的中间表示，发声者按节点理论所属的层投影。 */
+  private 获得可见IR(节点: 理论节点, 起点: 写作IR): 写作IR {
+    let ir = this.叠加产物(起点, this.图.获得祖先(节点.key))
+    return { ...ir, 发声者: ir.发声者.投影(获得理论层(获得理论定义(节点.理论).说明书)) }
   }
 
   /** 合并指定节点的产物（同一位置被两个节点写入视为冲突），再覆盖到起点之上。 */
@@ -75,7 +77,7 @@ export class 流水线执行器 {
     for (;;) {
       try {
         let 产物 = await 定义.执行({
-          ir: this.获得可见IR(节点.key, 起点),
+          ir: this.获得可见IR(节点, 起点),
           参数: 定义.参数Schema.parse(节点.参数),
           作用对象: 节点.作用对象,
           模型: this.模型,

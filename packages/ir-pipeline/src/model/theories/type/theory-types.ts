@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { 命题提及 } from '../../ir/discourse-plan.js'
-import type { 写作IR, 写作IR增量, 写作IR槽位 } from '../../ir/ir.js'
+import { 槽位所属层, type 写作IR, type 写作IR增量, type 写作IR槽位, type 写作层 } from '../../ir/ir.js'
 import type { 讲述计划 } from '../../ir/narration-plan.js'
 import type { 发声者类别 } from '../../ir/speaker.js'
 
@@ -67,6 +67,11 @@ export type 理论说明书 = Readonly<{
   硬依赖: readonly 理论标识[]
   软依赖: readonly 理论标识[]
 }>
+
+/** 理论所属的层，由它写入的槽位决定。 */
+export function 获得理论层(说明书: 理论说明书): 写作层 {
+  return 槽位所属层[说明书.写入]
+}
 
 export type 理论执行上下文<参数> = Readonly<{
   ir: 写作IR

@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { 提及标注槽位, type 写作IR槽位 } from '../ir/ir.js'
+import { 提及标注槽位, 获得层序号, type 写作IR槽位 } from '../ir/ir.js'
 import type { 讲述计划 } from '../ir/narration-plan.js'
 import { 规划错误, type 规划问题 } from '../ir/plan-errors.js'
 import type { 发声者表 } from '../ir/speaker.js'
 import { 渲染参数Schema, type 渲染参数 } from '../render/render-params.js'
-import type { 作用对象, 理论标识 } from '../theories/type/theory-types.js'
+import { 获得理论层, type 作用对象, type 理论标识 } from '../theories/type/theory-types.js'
 import { 理论标识列表, 获得理论定义 } from './theory-registry.js'
 
 export let 作用对象Schema = z.discriminatedUnion('类型', [
@@ -171,6 +171,17 @@ export class 流水线图 {
         continue
       }
       if (节点表.get(边.从)?.类型 === '渲染') 问题.push({ 位置, 原因: '渲染节点必须是最后一步，不能有出边' })
+      let 从节点 = 节点表.get(边.从)
+      let 到节点 = 节点表.get(边.到)
+      if (从节点?.类型 === '理论' && 到节点?.类型 === '理论') {
+        let 从层 = 获得理论层(获得理论定义(从节点.理论).说明书)
+        let 到层 = 获得理论层(获得理论定义(到节点.理论).说明书)
+        if (获得层序号(从层) > 获得层序号(到层))
+          问题.push({
+            位置,
+            原因: `${从层}层的「${从节点.理论}」不能排在${到层}层的「${到节点.理论}」之前：外层依赖内层，不能反过来`,
+          })
+      }
       let 标识 = `${边.从}\u0000${边.到}`
       if (边集合.has(标识)) continue
       边集合.add(标识)
@@ -360,8 +371,8 @@ export class 流水线图 {
     if (this.修复 === null) {
       if (限定节拍 !== null) 问题.push('只有修复阶段的节点才能限定节拍')
     } else {
-      if (说明书.写入 === '内容' || 说明书.写入 === '讲述')
-        问题.push(`修复阶段只能使用表达层理论，「${项.理论}」会重建${说明书.写入}`)
+      let 层 = 获得理论层(说明书)
+      if (层 !== '表达') 问题.push(`修复阶段只能使用表达层理论，「${项.理论}」属于${层}层`)
       if (限定节拍 !== null) {
         if (提及标注槽位.has(说明书.写入) === false)
           问题.push(`「${项.理论}」的标注不挂在命题提及上，不能限定节拍，限定节拍key列表须填 null`)

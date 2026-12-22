@@ -84,8 +84,9 @@ export class 写作运行器 {
     let 检查记录: string[] = []
     let 渲染提示: string
     for (let 轮 = 0; ; 轮++) {
-      渲染提示 = 构造渲染提示(ir, 渲染节点.参数)
-      let 当前ir = ir
+      let 成文ir = { ...ir, 发声者: ir.发声者.投影('成文') }
+      渲染提示 = 构造渲染提示(成文ir, 渲染节点.参数)
+      let 当前ir = 成文ir
       let 当前提示 = 渲染提示
       let 结果列表 = await Promise.all(检查列表.map((检查) => 检查.执行({ ir: 当前ir, 模型, 渲染提示: 当前提示 })))
       检查记录.push(...结果列表.map((结果) => 结果.记录))
