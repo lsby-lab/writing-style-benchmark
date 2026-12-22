@@ -10,7 +10,12 @@ export let 发声者Schema = z
     key: z.string().trim().min(1),
     名称: z.string().trim().min(1).describe('正文里称呼这一方的名字或身份'),
     类别: 发声者类别Schema,
-    描述: z.string().trim().min(1).describe('这一方是谁、处境如何、怎样说话'),
+    描述: z.string().trim().min(1).describe('这一方是谁、和其他各方是什么关系、处在什么情境；不写说话方式'),
+    说话方式: z
+      .string()
+      .trim()
+      .min(1)
+      .describe('这一方怎样说话：口吻、用词与说话习惯。只供各理论确定参数与标注，成文时看不到'),
   })
   .strict()
 
