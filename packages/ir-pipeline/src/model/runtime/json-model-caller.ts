@@ -10,6 +10,10 @@ export type 模型连接参数 = Readonly<{
   model: string
   支持温度?: boolean | undefined
   支持JSON模式?: boolean | undefined
+  /** 原样并入每次请求体的服务商专有字段，例如关闭思考模式的开关。 */
+  附加请求参数?: Readonly<Record<string, unknown>> | undefined
+  /** 同时在途的请求上限；超出的请求排队，等前面的请求完成后再发。不填表示不限。 */
+  最大并发?: number | undefined
 }>
 
 export type 模型调用记录 = Readonly<{
@@ -19,6 +23,8 @@ export type 模型调用记录 = Readonly<{
   输入token: number
   输出token: number
   校验错误: string | null
+  /** 未通过校验时模型的原始回复，便于排查；通过时为 null。 */
+  原始输出: string | null
 }>
 
 function 解析JSON文本(文本: string): unknown {
@@ -53,11 +59,15 @@ export class JSON模型调用器 implements 模型调用器 {
   private readonly 默认温度: number
   private readonly 默认最多轮次: number
   private readonly 记录列表: 模型调用记录[] = []
+  private 在途数 = 0
+  private readonly 等待队列: (() => void)[] = []
 
   public constructor(连接: 模型连接参数, 默认: { 温度: number; 最多轮次: number }) {
     this.连接 = 连接
     this.默认温度 = 默认.温度
     this.默认最多轮次 = 默认.最多轮次
+    if (连接.最大并发 !== undefined && (Number.isSafeInteger(连接.最大并发) === false || 连接.最大并发 < 1))
+      throw new Error('最大并发须为正整数')
     this.客户端 = new OpenAI({
       baseURL: 连接.baseUrl,
       apiKey: 连接.apiKey === '' ? 'unused' : 连接.apiKey,
@@ -79,13 +89,20 @@ export class JSON模型调用器 implements 模型调用器 {
     ]
     let 最后原因 = ''
     for (let 轮次 = 1; 轮次 <= 最多轮次; 轮次++) {
+      await this.占用名额()
       let 开始 = Date.now()
-      let 响应 = await this.客户端.chat.completions.create({
-        model: this.连接.model,
-        messages: 消息列表,
-        ...(this.连接.支持温度 === false ? {} : { temperature: 选项?.温度 ?? this.默认温度 }),
-        ...(this.连接.支持JSON模式 === false ? {} : { response_format: { type: 'json_object' as const } }),
-      })
+      let 响应: OpenAI.Chat.Completions.ChatCompletion
+      try {
+        响应 = await this.客户端.chat.completions.create({
+          model: this.连接.model,
+          messages: 消息列表,
+          ...(this.连接.支持温度 === false ? {} : { temperature: 选项?.温度 ?? this.默认温度 }),
+          ...(this.连接.支持JSON模式 === false ? {} : { response_format: { type: 'json_object' as const } }),
+          ...this.连接.附加请求参数,
+        })
+      } finally {
+        this.释放名额()
+      }
       let 选择 = 响应.choices[0]
       let 文本 = 选择?.message.content?.trim() ?? ''
       let 记录 = (校验错误: string | null): void => {
@@ -96,6 +113,7 @@ export class JSON模型调用器 implements 模型调用器 {
           输入token: 响应.usage?.prompt_tokens ?? 0,
           输出token: 响应.usage?.completion_tokens ?? 0,
           校验错误,
+          原始输出: 校验错误 === null ? null : 文本,
         })
       }
       if (选择?.finish_reason === 'length') {
@@ -116,6 +134,24 @@ export class JSON模型调用器 implements 模型调用器 {
       }
     }
     throw new 模型校验失败(阶段, 最多轮次, 最后原因)
+  }
+
+  private async 占用名额(): Promise<void> {
+    let 上限 = this.连接.最大并发
+    if (上限 === undefined) return
+    if (this.在途数 < 上限) {
+      this.在途数++
+      return
+    }
+    await new Promise<void>((唤醒) => this.等待队列.push(唤醒))
+  }
+
+  /** 有请求在排队时把名额直接交给队首，否则归还名额。 */
+  private 释放名额(): void {
+    if (this.连接.最大并发 === undefined) return
+    let 下一个 = this.等待队列.shift()
+    if (下一个 === undefined) this.在途数--
+    else 下一个()
   }
 
   public 获得记录(): readonly 模型调用记录[] {

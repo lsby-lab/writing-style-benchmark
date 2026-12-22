@@ -1,9 +1,9 @@
 import type { 内容模型, 话语实体, 题元角色 } from './content-model.js'
-import type { 命题提及, 话语计划 } from './discourse-plan.js'
+import type { 命题提及 } from './discourse-plan.js'
+import type { 讲述计划, 话语单元 } from './narration-plan.js'
+import type { 发声者表 } from './speaker.js'
 
 export type { 原子命题, 命题算子, 时体状态, 话语实体, 题元角色 } from './content-model.js'
-
-export type 全局人设假设 = Readonly<{ 说话人: 话语实体; 听话人: 话语实体 }>
 
 export type 语域注解 = Readonly<{
   语场话题: string
@@ -59,66 +59,123 @@ export type 韵律封装注解 = Readonly<{
   音步策略: '双音节偶步对称' | '自然均衡音步' | '参差口语音步'
   句尾助词: string | null
   目标字数区间: readonly [number, number]
-  结尾标点: '。' | '.' | '？' | '！' | '……' | ''
+  结尾标点: '。' | '，' | '.' | '？' | '！' | '……' | ''
 }>
 
-export type 基础IR = Readonly<{
-  原始任务: string
-  提示任务: string
-  题目类型: 'article' | 'rewrite' | 'dialogue'
-  人设: 全局人设假设
+export type 话轮注解 = Readonly<{
+  话轮分配: '当前说话人指定下一位' | '下一位自选' | '当前说话人继续'
+  衔接: '紧接' | '停顿后接' | '抢话打断'
+  相邻对位置: '前件' | '后件' | '不成对'
+  相邻对类型: '问候-回应' | '提问-回答' | '请求-应允或拒绝' | '提议-接受或拒绝' | '评价-赞同或反对' | '告知-确认' | null
+  回应单元: 话语单元 | null
+  应答倾向: '优先应答' | '非优先应答' | null
 }>
 
-export type 可渲染IR = 基础IR &
-  Readonly<{
-    内容: 内容模型
-    话语: 话语计划
-    语域?: 语域注解 | undefined
-    礼貌策略?: ReadonlyMap<命题提及, 礼貌策略注解> | undefined
-    言语行为?: ReadonlyMap<命题提及, 言语行为注解> | undefined
-    评价策略?: ReadonlyMap<命题提及, 评价策略注解> | undefined
-    信息裁剪?: ReadonlyMap<命题提及, 信息裁剪注解> | undefined
-    修辞扩展?: ReadonlyMap<命题提及, 修辞扩展注解> | undefined
-    信息结构?: ReadonlyMap<命题提及, 信息结构注解> | undefined
-    词汇映射?: ReadonlyMap<命题提及, 词汇映射注解> | undefined
-    韵律封装?: ReadonlyMap<命题提及, 韵律封装注解> | undefined
-  }>
+export type 言语呈现注解 = Readonly<{
+  呈现方式: '叙述者概述' | '叙述者转述言语行为' | '间接引语' | '自由间接引语' | '直接引语' | '自由直接引语'
+}>
 
-export type 完整IR = 基础IR &
-  Readonly<{
-    内容: 内容模型
-    语域: 语域注解
-    话语: 话语计划
-    礼貌策略: ReadonlyMap<命题提及, 礼貌策略注解>
-    言语行为: ReadonlyMap<命题提及, 言语行为注解>
-    评价策略: ReadonlyMap<命题提及, 评价策略注解>
-    信息裁剪: ReadonlyMap<命题提及, 信息裁剪注解>
-    修辞扩展: ReadonlyMap<命题提及, 修辞扩展注解>
-    信息结构: ReadonlyMap<命题提及, 信息结构注解>
-    词汇映射: ReadonlyMap<命题提及, 词汇映射注解>
-    韵律封装: ReadonlyMap<命题提及, 韵律封装注解>
-  }>
-
-/**
- * 行多态叠加辅助：将理论产出的新增能力与现有中间表示不可变合并。
- * 使用 Omit<基础, keyof 新增> & 新增 以支持安全的中间字段更新与类型收窄。
- */
-export function 叠加IR<基础 extends Record<string, unknown>, 新增 extends Record<string, unknown>>(
-  当前IR: 基础,
-  新增部分: 新增,
-): Omit<基础, keyof 新增> & 新增 {
-  return { ...当前IR, ...新增部分 } as Omit<基础, keyof 新增> & 新增
+/** 把话轮注解中的单元引用换成 key，供提示词与快照使用。 */
+export function 序列化话轮注解(注解: 话轮注解): Record<string, unknown> {
+  return { ...注解, 回应单元: 注解.回应单元?.key ?? null }
 }
 
-/** 导出完整IR的可序列化快照，供调试记录与结果复现使用。 */
-export function 导出IR快照(ir: Partial<完整IR> & 基础IR): unknown {
-  let 提及列表 = ir.话语?.获得提及列表() ?? []
+/**
+ * 写作中间表示分三层：世界层（内容）、讲述层（讲述计划）与表达层（各理论的标注）。
+ * 除任务摘要与发声者外，每一层都由某个理论写入；表达层标注挂在命题提及或话语单元上，各理论只写自己的那一格。
+ */
+export type 写作IR = Readonly<{
+  任务摘要: string
+  发声者: 发声者表
+  内容?: 内容模型 | undefined
+  讲述?: 讲述计划 | undefined
+  语域?: ReadonlyMap<string, 语域注解> | undefined
+  话轮?: ReadonlyMap<话语单元, 话轮注解> | undefined
+  言语呈现?: ReadonlyMap<话语单元, 言语呈现注解> | undefined
+  礼貌策略?: ReadonlyMap<命题提及, 礼貌策略注解> | undefined
+  言语行为?: ReadonlyMap<命题提及, 言语行为注解> | undefined
+  评价策略?: ReadonlyMap<命题提及, 评价策略注解> | undefined
+  信息裁剪?: ReadonlyMap<命题提及, 信息裁剪注解> | undefined
+  修辞扩展?: ReadonlyMap<命题提及, 修辞扩展注解> | undefined
+  信息结构?: ReadonlyMap<命题提及, 信息结构注解> | undefined
+  词汇映射?: ReadonlyMap<命题提及, 词汇映射注解> | undefined
+  韵律封装?: ReadonlyMap<命题提及, 韵律封装注解> | undefined
+}>
+
+export type 写作IR槽位 = Exclude<keyof 写作IR, '任务摘要' | '发声者'>
+export type 写作IR增量 = Partial<Pick<写作IR, 写作IR槽位>>
+
+/**
+ * 合并流水线各分支写下的产物。标注表按键取并集，同一键出现两次视为冲突；
+ * 内容与讲述只能来自同一个对象。
+ */
+export function 合并写作IR(基础: 写作IR, 增量列表: readonly 写作IR增量[]): 写作IR {
+  let 结果: Record<string, unknown> = { ...基础 }
+  for (let 增量 of 增量列表) {
+    for (let [槽位, 值] of Object.entries(增量)) {
+      if (值 === undefined) continue
+      let 已有 = 结果[槽位]
+      if (已有 === undefined) {
+        结果[槽位] = 值
+      } else if (已有 instanceof Map && 值 instanceof Map) {
+        if (已有 === 值) continue
+        let 合并 = new Map(已有)
+        for (let [键, 注解] of 值) {
+          if (合并.has(键) && 合并.get(键) !== 注解) throw new Error(`「${槽位}」的同一位置被写入两次`)
+          合并.set(键, 注解)
+        }
+        结果[槽位] = 合并
+      } else if (已有 !== 值) {
+        throw new Error(`「${槽位}」被两个节点分别写入`)
+      }
+    }
+  }
+  return 结果 as 写作IR
+}
+
+/** 标注挂在命题提及上的槽位；修复阶段只有写这些槽位的理论能限定到部分节拍。 */
+export let 提及标注槽位: ReadonlySet<写作IR槽位> = new Set<写作IR槽位>([
+  '礼貌策略',
+  '言语行为',
+  '评价策略',
+  '信息裁剪',
+  '修辞扩展',
+  '信息结构',
+  '词汇映射',
+  '韵律封装',
+])
+
+/** 修复阶段用：增量中的标注逐条替换基础中同一位置的标注，增量没写到的位置保持原样。 */
+export function 覆盖写作IR(基础: 写作IR, 增量: 写作IR增量): 写作IR {
+  let 结果: Record<string, unknown> = { ...基础 }
+  for (let [槽位, 值] of Object.entries(增量)) {
+    if (值 === undefined) continue
+    let 已有 = 结果[槽位]
+    结果[槽位] = 已有 instanceof Map && 值 instanceof Map ? new Map([...已有, ...值]) : 值
+  }
+  return 结果 as 写作IR
+}
+
+/** 导出中间表示的可序列化快照，供调试记录与结果复现使用。 */
+export function 导出写作IR快照(ir: 写作IR): unknown {
+  let 讲述 = ir.讲述
+  let 提及列表 = 讲述?.获得提及列表() ?? []
+  let 单元列表 = 讲述?.获得单元列表() ?? []
   return {
-    模型版本: 5,
-    人设: structuredClone(ir.人设),
-    语域: ir.语域 === undefined ? null : structuredClone(ir.语域),
+    模型版本: 6,
+    任务摘要: ir.任务摘要,
+    发声者: ir.发声者.导出快照(),
     内容: ir.内容?.导出快照() ?? null,
-    话语: ir.话语?.导出快照() ?? null,
+    讲述: 讲述?.导出快照() ?? null,
+    语域: ir.语域 === undefined ? null : Object.fromEntries(ir.语域),
+    单元注解: 单元列表.map((单元) => {
+      let 话轮 = ir.话轮?.get(单元)
+      return {
+        单元key: 单元.key,
+        话轮: 话轮 === undefined ? null : 序列化话轮注解(话轮),
+        言语呈现: ir.言语呈现?.get(单元) ?? null,
+      }
+    }),
     提及注解: 提及列表.map((提及) => {
       let 裁剪 = ir.信息裁剪?.get(提及)
       let 词汇 = ir.词汇映射?.get(提及)

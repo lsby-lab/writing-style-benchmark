@@ -21,37 +21,25 @@ export let 内容传输Schema = z
       .min(1),
     时间范围列表: z.array(z.object({ key: 标识Schema, 说明: 标识Schema }).strict()).min(1),
     事件列表: z.array(z.object({ key: 标识Schema, 核心发生: 命题语义Schema, 时间范围key: 标识Schema }).strict()),
-    命题列表: z
-      .array(
-        z.discriminatedUnion('类型', [
-          z
-            .object({
-              key: 标识Schema,
-              算子: z.array(命题算子Schema),
-              类型: z.literal('事件断言'),
-              事件key: 标识Schema,
-            })
-            .strict(),
-          z
-            .object({
-              key: 标识Schema,
-              算子: z.array(命题算子Schema),
-              类型: z.literal('时限状态'),
-              语义: 命题语义Schema,
-              有效范围key: 标识Schema,
-            })
-            .strict(),
-          z
-            .object({
-              key: 标识Schema,
-              算子: z.array(命题算子Schema),
-              类型: z.literal('一般判断'),
-              语义: 命题语义Schema,
-            })
-            .strict(),
-        ]),
-      )
-      .min(1),
+    命题列表: z.array(
+      z.discriminatedUnion('类型', [
+        z
+          .object({ key: 标识Schema, 算子: z.array(命题算子Schema), 类型: z.literal('事件断言'), 事件key: 标识Schema })
+          .strict(),
+        z
+          .object({
+            key: 标识Schema,
+            算子: z.array(命题算子Schema),
+            类型: z.literal('时限状态'),
+            语义: 命题语义Schema,
+            有效范围key: 标识Schema,
+          })
+          .strict(),
+        z
+          .object({ key: 标识Schema, 算子: z.array(命题算子Schema), 类型: z.literal('一般判断'), 语义: 命题语义Schema })
+          .strict(),
+      ]),
+    ),
     事件先后: z.array(先后Schema),
     范围先后: z.array(先后Schema),
     范围包含: z.array(z.object({ 外key: 标识Schema, 内key: 标识Schema }).strict()),

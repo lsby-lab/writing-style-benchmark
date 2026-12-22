@@ -1,19 +1,29 @@
 import { z } from 'zod'
 import type { 内容模型 } from '../ir/content-model.js'
-import type { 命题提及, 话语计划 } from '../ir/discourse-plan.js'
-import type { 全局人设假设, 礼貌策略注解, 言语行为注解, 评价策略注解, 语域注解 } from '../ir/ir.js'
-import type { 人设参数配置 } from '../runtime/config.js'
-import { 语言学理论, type 模型调用器 } from './type/theory-types.js'
+import type { 命题提及 } from '../ir/discourse-plan.js'
+import type { 礼貌策略注解, 言语行为注解, 评价策略注解, 语域注解 } from '../ir/ir.js'
+import type { 讲述计划 } from '../ir/narration-plan.js'
+import { 获得发声关系key, type 发声者 } from '../ir/speaker.js'
+import {
+  筛选限定节拍,
+  要求产物,
+  要求发声者对象,
+  语言学理论,
+  type 模型调用器,
+  type 理论定义,
+  type 理论说明书,
+} from './type/theory-types.js'
 
 export type 评价理论输入 = Readonly<{
-  人设: 全局人设假设
-  语域: 语域注解
   内容: 内容模型
-  话语: 话语计划
-  礼貌策略: ReadonlyMap<命题提及, 礼貌策略注解>
-  言语行为: ReadonlyMap<命题提及, 言语行为注解>
+  讲述: 讲述计划
+  发声者: 发声者
+  目标提及列表: readonly 命题提及[]
+  语域?: ReadonlyMap<string, 语域注解> | undefined
+  礼貌策略?: ReadonlyMap<命题提及, 礼貌策略注解> | undefined
+  言语行为?: ReadonlyMap<命题提及, 言语行为注解> | undefined
 }>
-export type 评价理论配置 = Readonly<{ 人设: 人设参数配置; 模型: 模型调用器; 参数: 评价理论参数 }>
+export type 评价理论配置 = Readonly<{ 模型: 模型调用器; 参数: 评价理论参数 }>
 export type 评价理论产出 = Readonly<{ 评价策略: ReadonlyMap<命题提及, 评价策略注解> }>
 export type 评价策略决策项 = Readonly<{
   提及: 命题提及
@@ -57,19 +67,37 @@ export let 评价决策Schema = z
  * 【学术理论融合】基于 Martin & White (2005) 的评价理论（Appraisal Theory）与 Hovy (1988) 的语用词化策略。
  * 态度类型（情感/评判/鉴赏）、介入方式与级差力度直接源自 Martin & White 评价系统；
  * 修饰方式（如白描与动词内化控制）则结合 Hovy 词化思路与中文写作修辞习惯做了工程融合。
- * 对外结合礼貌策略与言语行为产出经过修饰一致性校验的评价策略映射。
+ * 对外结合礼貌策略与言语行为，为一个发声者的提及产出经过修饰一致性校验的评价策略映射。
  */
 export class 评价与级差理论 extends 语言学理论<评价理论输入, 评价理论产出> {
   public static readonly 参数Schema = 评价理论参数Schema
+  public static readonly 说明书: 理论说明书 = {
+    标识: '评价',
+    依据: 'Martin & White (2005) 评价系统的态度、介入与级差；修饰方式结合 Hovy (1988) 语用词化策略',
+    解决的问题: '发声者对所说的人和事流露什么态度、以多确定的口吻表态、态度有多强，以及靠什么方式承载这种质感',
+    适用情形: '发声者带着自己的情绪、褒贬或审美判断说话，或需要控制主观表态的密度与修饰的克制程度',
+    不必使用的情形: '发声者只做中性客观的交代，不需要流露任何态度，例如舞台说明或不带立场的说明文字',
+    作用范围: '发声者',
+    读取: '内容、讲述计划；有语域时读取该发声者与各听话人的语域；有礼貌时读取各提及的礼貌策略；有言语行为时读取各提及的言语行为',
+    写入: '评价策略',
+    硬依赖: ['叙事结构'],
+    软依赖: ['语域', '礼貌', '言语行为'],
+  }
   /**
    * 依据结构化决策构造评价策略映射，严格守住修饰方式与目标修饰词的一致性：
    * 1. 零修饰白描或动词内化方式下不得附带额外目标修饰词；
-   * 2. 具象感官修饰必须提供具体的目标修饰词。
+   * 2. 具象感官修饰必须提供具体的目标修饰词；
+   * 3. 只为目标提及决策，且每条目标提及都有决策。
    */
-  public static 从决策构造表(话语: 话语计划, 决策列表: readonly 评价策略决策项[]): ReadonlyMap<命题提及, 评价策略注解> {
+  public static 从决策构造表(
+    目标提及列表: readonly 命题提及[],
+    决策列表: readonly 评价策略决策项[],
+  ): ReadonlyMap<命题提及, 评价策略注解> {
+    let 目标集合 = new Set(目标提及列表)
     let 策略表 = new Map<命题提及, 评价策略注解>()
     for (let 项 of 决策列表) {
       if (策略表.has(项.提及)) throw new Error(`重复的评价策略决策：${项.提及.key}`)
+      if (目标集合.has(项.提及) === false) throw new Error(`提及 ${项.提及.key} 不属于本次需要决策的范围`)
       if (项.修饰方式 === '零修饰白描' && 项.目标修饰词 !== null) {
         throw new Error(`提及 ${项.提及.key} 选择零修饰白描时不得设置目标修饰词`)
       }
@@ -87,27 +115,37 @@ export class 评价与级差理论 extends 语言学理论<评价理论输入, �
         目标修饰词: 项.目标修饰词,
       })
     }
-    for (let 提及 of 话语.获得提及列表()) {
+    for (let 提及 of 目标提及列表) {
       if (策略表.has(提及) === false) throw new Error(`缺少提及 ${提及.key} 的评价策略决策`)
     }
     return 策略表
   }
   public readonly 名称 = '评价与级差理论'
-  private readonly 人设: 人设参数配置
   private readonly 参数: 评价理论参数
   private readonly 模型: 模型调用器
 
   public constructor(配置: 评价理论配置) {
     super()
-    this.人设 = 配置.人设
     this.参数 = 评价理论参数Schema.parse(配置.参数)
     this.模型 = 配置.模型
   }
 
   public async 应用(ir: 评价理论输入): Promise<评价理论产出> {
-    let 上游约束 = ir.话语
-      .获得提及列表()
-      .map((提及) => ({ 提及key: 提及.key, 礼貌策略: ir.礼貌策略.get(提及), 言语行为: ir.言语行为.get(提及) }))
+    let 待决提及 = ir.目标提及列表.map((提及) => {
+      let 单元 = ir.讲述.获得提及所属单元(提及)
+      let 听话人 = 单元.听话人
+      let 语域 = ir.语域?.get(获得发声关系key(ir.发声者.key, 听话人?.key ?? null))
+      let 礼貌策略 = ir.礼貌策略?.get(提及)
+      let 言语行为 = ir.言语行为?.get(提及)
+      return {
+        提及key: 提及.key,
+        话语单元key: 单元.key,
+        听话人: 听话人?.名称 ?? '读者或观众',
+        ...(语域 === undefined ? {} : { 语域 }),
+        ...(礼貌策略 === undefined ? {} : { 礼貌策略 }),
+        ...(言语行为 === undefined ? {} : { 言语行为 }),
+      }
+    })
     let 介入指导 =
       this.参数.默认介入倾向 === '混合切换'
         ? '默认介入倾向为「混合切换」：根据上下文语力自然在「独白断言」「留白试探」「自我改口」之间切换。'
@@ -126,12 +164,11 @@ export class 评价与级差理论 extends 语言学理论<评价理论输入, �
           : '保持「无显性评价」与显性评价的均衡分布。'
     }`
     let 提示 = [
-      `说话人人设：${JSON.stringify(this.人设)}`,
+      `发声者：${JSON.stringify(ir.发声者)}`,
       `评价与级差参数：${JSON.stringify(this.参数)}`,
-      `交际语境：${JSON.stringify({ 人设: ir.人设, 语域: ir.语域 })}`,
       `内容：${JSON.stringify(ir.内容.导出快照())}`,
-      `话语计划：${JSON.stringify(ir.话语.导出快照())}`,
-      `上游礼貌与言语行为约束：${JSON.stringify(上游约束)}`,
+      `讲述计划：${JSON.stringify(ir.讲述.导出快照())}`,
+      `待决策提及（只为这些提及决策；给出的语域、礼貌策略与言语行为是上游约束）：${JSON.stringify(待决提及)}`,
       介入指导,
       修饰指导,
       密度指导,
@@ -141,20 +178,20 @@ export class 评价与级差理论 extends 语言学理论<评价理论输入, �
       '- 介入方式：「独白断言」（单声直接陈述，不留质疑空间）、「留白试探」（开放对话空间，保留不确定或未定感）、「自我改口」（呈现思维犹豫或自我修正）。',
       '- 级差力度：「低 / 中 / 高」调控态度表达的强弱梯度。',
       '2. 工程融合（魔改）：结合 Hovy (1988) 语用词化策略与中文白描习惯增设「修饰方式」：「零修饰白描」（不加额外修饰词，目标修饰词填 null）、「动词内化方式」（由后续精准动词承载方式质感，目标修饰词填 null）、「具象感官修饰」（仅在确有可感知的物理或感官特征时填写具体修饰词）。',
-      '依据 Martin & White 评价理论，为每个提及key选择态度类型、介入方式、级差力度与修饰方式。',
+      '依据 Martin & White 评价理论，为每个待决策提及选择态度类型、介入方式、级差力度与修饰方式。',
       `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(评价决策Schema))}`,
     ].join('\n')
 
     let 评价策略 = await this.模型.调用JSON(
-      '评价与级差决策',
+      `评价与级差决策（${ir.发声者.名称}）`,
       '你是评价理论与修辞修饰决策器，只输出每次提及的态度、介入、级差与修饰方式。',
       提示,
       评价决策Schema.transform((响应) =>
         评价与级差理论.从决策构造表(
-          ir.话语,
+          ir.目标提及列表,
           响应.提及决策.map(
             (项): 评价策略决策项 => ({
-              提及: ir.话语.获得提及(项.提及key),
+              提及: ir.讲述.获得提及(项.提及key),
               态度类型: 项.态度类型,
               介入方式: 项.介入方式,
               级差力度: 项.级差力度,
@@ -167,4 +204,25 @@ export class 评价与级差理论 extends 语言学理论<评价理论输入, �
     )
     return { 评价策略 }
   }
+}
+
+export let 评价理论定义: 理论定义<评价理论参数> = {
+  说明书: 评价与级差理论.说明书,
+  参数Schema: 评价理论参数Schema,
+  执行: async ({ ir, 参数, 作用对象, 模型, 限定节拍 }) => {
+    let 发声者key = 要求发声者对象(作用对象, '评价')
+    let 讲述 = 要求产物(ir.讲述, '评价', '讲述')
+    let 目标提及列表 = 筛选限定节拍(讲述.获得发声者提及列表(发声者key), 讲述, 限定节拍)
+    if (目标提及列表.length === 0) return { 评价策略: new Map() }
+    let 产出 = await new 评价与级差理论({ 模型, 参数 }).应用({
+      内容: 要求产物(ir.内容, '评价', '内容'),
+      讲述,
+      发声者: ir.发声者.获得(发声者key),
+      目标提及列表,
+      语域: ir.语域,
+      礼貌策略: ir.礼貌策略,
+      言语行为: ir.言语行为,
+    })
+    return { 评价策略: 产出.评价策略 }
+  },
 }

@@ -134,6 +134,9 @@ export class 内容模型 {
     if (值 === undefined) throw new Error(`不存在的实体：${key}`)
     return 值
   }
+  public 查找实体(key: string): 话语实体 | null {
+    return this.实体表.get(key) ?? null
+  }
   public 获得命题(key: string): 原子命题 {
     let 值 = this.命题表.get(key)
     if (值 === undefined) throw new Error(`不存在的命题：${key}`)
@@ -215,13 +218,14 @@ export class 内容模型 {
       范围 = new Set(this.数据.时间范围列表.map((x) => x.key)),
       事件 = new Set(this.数据.事件列表.map((x) => x.key)),
       命题 = new Set(this.数据.命题列表.map((x) => x.key))
-    let 检查 = (集合: ReadonlySet<string>, key: string, 位置: string): void => {
-      if (集合.has(key) === false) 问题.push({ 位置, 原因: `引用不存在：${key}` })
+    let 检查 = (集合: ReadonlySet<string>, key: string, 位置: string, 类别: string, 列表: string): void => {
+      if (集合.has(key) === false)
+        问题.push({ 位置, 原因: `引用的${类别} ${key} 不存在：在${列表}中声明它，或改为引用已声明的${类别}` })
     }
     let 语义 = (项: 内容传输数据['事件列表'][number]['核心发生'], 位置: string): void => {
       let 已用角色 = new Set<题元角色>()
       for (let 论元 of 项.论元) {
-        检查(实体, 论元.实体key, 位置)
+        检查(实体, 论元.实体key, 位置, '实体', '实体列表')
         if (已用角色.has(论元.角色)) {
           问题.push({
             位置,
@@ -232,16 +236,16 @@ export class 内容模型 {
       }
     }
     for (let 项 of this.数据.事件列表) {
-      检查(范围, 项.时间范围key, `事件 ${项.key}`)
+      检查(范围, 项.时间范围key, `事件 ${项.key}`, '时间范围', '时间范围列表')
       语义(项.核心发生, `事件 ${项.key}`)
     }
     for (let 项 of this.数据.命题列表)
       switch (项.类型) {
         case '事件断言':
-          检查(事件, 项.事件key, `命题 ${项.key}`)
+          检查(事件, 项.事件key, `命题 ${项.key}`, '事件', '事件列表')
           break
         case '时限状态':
-          检查(范围, 项.有效范围key, `命题 ${项.key}`)
+          检查(范围, 项.有效范围key, `命题 ${项.key}`, '时间范围', '时间范围列表')
           语义(项.语义, `命题 ${项.key}`)
           break
         case '一般判断':
@@ -249,20 +253,20 @@ export class 内容模型 {
           break
       }
     for (let 边 of this.数据.事件先后) {
-      检查(事件, 边.先key, '事件先后')
-      检查(事件, 边.后key, '事件先后')
+      检查(事件, 边.先key, '事件先后', '事件', '事件列表')
+      检查(事件, 边.后key, '事件先后', '事件', '事件列表')
     }
     for (let 边 of this.数据.范围先后) {
-      检查(范围, 边.先key, '范围先后')
-      检查(范围, 边.后key, '范围先后')
+      检查(范围, 边.先key, '范围先后', '时间范围', '时间范围列表')
+      检查(范围, 边.后key, '范围先后', '时间范围', '时间范围列表')
     }
     for (let 边 of this.数据.范围包含) {
-      检查(范围, 边.外key, '范围包含')
-      检查(范围, 边.内key, '范围包含')
+      检查(范围, 边.外key, '范围包含', '时间范围', '时间范围列表')
+      检查(范围, 边.内key, '范围包含', '时间范围', '时间范围列表')
     }
     for (let 边 of this.数据.内容关系列表) {
-      检查(命题, 边.源key, '内容关系')
-      检查(命题, 边.目标key, '内容关系')
+      检查(命题, 边.源key, '内容关系', '命题', '命题列表')
+      检查(命题, 边.目标key, '内容关系', '命题', '命题列表')
     }
     if (问题.length > 0) throw new 规划错误(问题)
   }

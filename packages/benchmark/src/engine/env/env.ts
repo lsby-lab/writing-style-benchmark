@@ -17,6 +17,9 @@ let 环境变量模型 = z.object({
   OPENROUTER_BASE_URL: z.string().url('必须是合法的 HTTP/HTTPS 地址').optional(),
   OPENROUTER_API_KEY: 非空字符串.optional(),
   OPENROUTER_MODEL: 非空字符串.optional(),
+  OPENKODO_BASE_URL: z.string().url('必须是合法的 HTTP/HTTPS 地址').optional(),
+  OPENKODO_API_KEY: 非空字符串.optional(),
+  OPENKODO_MODEL: 非空字符串.optional(),
 })
 
 export type 环境变量配置 = z.infer<typeof 环境变量模型>
@@ -29,4 +32,10 @@ export function 获得环境配置(): 环境变量配置 {
     已缓存配置 = 读取并校验环境(环境变量模型)
   }
   return 已缓存配置
+}
+
+/** 取出可选环境变量；缺失时立即报错并指出变量名。 */
+export function 要求(值: string | undefined, 名称: string): string {
+  if (值 === undefined) throw new Error(`环境文件缺少 ${名称}`)
+  return 值
 }
