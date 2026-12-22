@@ -10,7 +10,14 @@ export let 话语计划传输Schema = z
             key: z.string().trim().min(1),
             时间范围key: z.string().trim().min(1),
             参照事件key: z.string().trim().min(1).nullable(),
-            视角主体key: z.string().trim().min(1),
+            视角主体key: z
+              .string()
+              .trim()
+              .min(1)
+              .nullable()
+              .describe(
+                '透过哪个人物的眼睛讲，填世界层的实体key；由叙述者、讲解者自己的视角讲，或不透过任何人物时填 null',
+              ),
             进入方式: z.discriminatedUnion('类型', [
               z.object({ 类型: z.literal('开篇') }).strict(),
               z.object({ 类型: z.literal('承接') }).strict(),
@@ -27,7 +34,11 @@ export let 话语计划传输Schema = z
                   key: z.string().trim().min(1),
                   命题key: z.string().trim().min(1),
                   叙述用途: z.enum(['首次呈现', '补充', '复提']),
-                  时体: 时体状态Schema,
+                  时体: 时体状态Schema
+                    .nullable()
+                    .describe(
+                      '相对被谈时间参照的时体。事件与参照事件的先后已知时填 null，由程序按先后推出已然或未然；先后未知或不是具体事件时自己选择',
+                    ),
                   呈现阶段: z.enum(['起始', '持续', '完成', '不适用']),
                   时间视角: z.discriminatedUnion('类型', [
                     z.object({ 类型: z.literal('主线') }).strict(),

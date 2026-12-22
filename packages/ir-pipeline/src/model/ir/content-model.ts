@@ -116,6 +116,9 @@ export class 内容模型 {
     return this.数据.核心话题
   }
 
+  public 获得实体列表(): readonly 话语实体[] {
+    return Object.freeze([...this.实体表.values()])
+  }
   public 获得命题列表(): readonly 原子命题[] {
     return Object.freeze([...this.命题表.values()])
   }

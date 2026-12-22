@@ -195,7 +195,12 @@ export class 讲述计划 {
     return Object.freeze(this.获得发声者单元列表(发声者key).flatMap((单元) => 单元.提及列表))
   }
 
+  /** 导出时把由先后推出的时体填回。 */
   public 导出快照(): 讲述计划传输数据 {
-    return structuredClone(this.数据)
+    let 快照 = structuredClone(this.数据)
+    for (let 节拍项 of 快照.节拍列表)
+      for (let 单元 of 节拍项.话语单元列表)
+        for (let 提及 of 单元.提及列表) 提及.时体 = this.话语.获得提及(提及.key).时体
+    return 快照
   }
 }
