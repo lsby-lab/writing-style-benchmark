@@ -50,19 +50,40 @@ export class 写作运行器 {
   public async 运行(任务: string): Promise<写作运行结果> {
     if (任务.trim() === '') throw new Error('写作任务不能为空')
     let 开始 = Date.now()
-    let 规划模型 = new JSON模型调用器(this.连接, { 温度: this.选项.规划温度, 最多轮次: this.选项.每步最多尝试 })
-    let 节点模型 = new JSON模型调用器(this.连接, { 温度: this.选项.执行温度, 最多轮次: this.选项.每步最多尝试 })
-    let 质检模型 = new JSON模型调用器(this.连接, { 温度: this.选项.质检温度, 最多轮次: this.选项.每步最多尝试 })
+    let 输出日志 = this.连接.日志 ?? ((信息: string): void => console.error(信息))
+    let 共享客户端 = JSON模型调用器.创建客户端(this.连接)
+    let 规划模型 = new JSON模型调用器(this.连接, {
+      温度: this.选项.规划温度,
+      最多轮次: this.选项.每步最多尝试,
+      客户端: 共享客户端,
+    })
+    let 节点模型 = new JSON模型调用器(this.连接, {
+      温度: this.选项.执行温度,
+      最多轮次: this.选项.每步最多尝试,
+      客户端: 共享客户端,
+    })
+    let 质检模型 = new JSON模型调用器(this.连接, {
+      温度: this.选项.质检温度,
+      最多轮次: this.选项.每步最多尝试,
+      客户端: 共享客户端,
+    })
 
     let 规划器 = new 流水线规划器(this.注册表, 规划模型, 节点模型)
+    输出日志('[流水线] 开始规划首轮流水线')
     let 首轮流水线 = await 规划器.规划首轮流水线(任务)
+    输出日志(`[流水线] 首轮规划完成（共 ${String(首轮流水线.获得拓扑序().length)} 个节点），开始执行`)
     let { 正文, 渲染前IR } = await this.执行并取唯一文本(首轮流水线, { 形态: '自然语言', 文本: 任务 })
 
     let 质检修复次数 = 0
     for (let 轮 = 0; 轮 < this.选项.最多质检修复轮数; 轮++) {
+      输出日志(`[流水线] 开始第 ${String(轮 + 1)} 轮成文质检`)
       let 质检 = await this.执行质检(质检模型, 任务, 正文)
-      if (质检.是否搭配 || 渲染前IR === null) break
+      if (质检.是否搭配 || 渲染前IR === null) {
+        输出日志('[流水线] 成文质检通过')
+        break
+      }
 
+      输出日志(`[流水线] 质检未通过（${String(质检.修改意见.length)} 条意见），开始局部修复`)
       let 修复流水线 = await 规划器.规划修复流水线({
         任务,
         渲染前IR,
@@ -74,8 +95,10 @@ export class 写作运行器 {
       质检修复次数++
     }
 
+    let 总耗时毫秒 = Date.now() - 开始
+    输出日志(`[流水线] 运行完成，总耗时 ${(总耗时毫秒 / 1000).toFixed(1)}s，质检修复 ${String(质检修复次数)} 次`)
     let 调用记录 = [...规划模型.获得记录(), ...节点模型.获得记录(), ...质检模型.获得记录()]
-    return { 正文, 最终IR: 渲染前IR, 质检修复次数, 调用记录: Object.freeze(调用记录), 总耗时毫秒: Date.now() - 开始 }
+    return { 正文, 最终IR: 渲染前IR, 质检修复次数, 调用记录: Object.freeze(调用记录), 总耗时毫秒 }
   }
 
   private async 执行并取唯一文本(

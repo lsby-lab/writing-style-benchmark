@@ -278,6 +278,23 @@ export type 话语节点 = 场景节点 | 序列节点 | 互动话步节点 | �
 // 六、顶层写作中间表示与流水线增量物化
 // ----------------------------------------------------------------------------
 
+/** 叙事大纲中的单个节拍骨架：先确定场景、时间线、进入方式与命题归属，再由下游展开话步。 */
+export type 叙事大纲节拍 = Readonly<{
+  key: string
+  场景说明: string
+  叙事功能: 叙事功能
+  时间范围: 时间范围
+  参照事件: 事件 | null
+  视角主体: 话语实体 | null
+  进入方式: 进入方式
+  返回片段key?: string | undefined
+  目标字数: readonly [number, number]
+  负责命题们: readonly 原子命题[]
+}>
+
+/** 讲述层前半段产出的宏观叙事大纲。 */
+export type 叙事大纲 = Readonly<{ 节拍列表: readonly 叙事大纲节拍[] }>
+
 /**
  * 写作中间表示的完整本体，将“被讲述的世界图”与“讲述及表达的话语递归树”清晰分离。
  */
@@ -285,6 +302,7 @@ export type 写作IR = Readonly<{
   任务摘要: string
   发声者们: readonly 发声者[]
   世界?: 世界模型 | undefined
+  叙事大纲?: 叙事大纲 | undefined
   话语树?: 话语节点 | undefined
 }>
 
@@ -326,6 +344,7 @@ export type 树节点补丁 = Readonly<{
 export type 写作IR增量 = Readonly<{
   发声者们?: readonly 发声者[] | undefined
   世界?: 世界模型 | undefined
+  叙事大纲?: 叙事大纲 | undefined
   话语树?: 话语节点 | undefined
   补丁?: 树节点补丁 | undefined
 }>
@@ -482,9 +501,11 @@ function 物化话语节点(节点: 话语节点, 补丁: 树节点补丁, 话�
 export function 合并写作IR(基础: 写作IR, 增量列表: readonly 写作IR增量[]): 写作IR {
   let 发声者们 = 基础.发声者们
   let 世界 = 基础.世界
+  let 叙事大纲 = 基础.叙事大纲
   let 话语树 = 基础.话语树
   let 本批已写发声者 = false
   let 本批已写世界 = false
+  let 本批已写叙事大纲 = false
   let 本批已写话语树 = false
   let 补丁列表: Array<树节点补丁 | undefined> = []
 
@@ -499,6 +520,11 @@ export function 合并写作IR(基础: 写作IR, 增量列表: readonly 写作IR
       世界 = 增量.世界
       本批已写世界 = true
     }
+    if (增量.叙事大纲 !== undefined) {
+      if (本批已写叙事大纲 && 叙事大纲 !== 增量.叙事大纲) throw new Error('「叙事大纲」被两个节点分别写入')
+      叙事大纲 = 增量.叙事大纲
+      本批已写叙事大纲 = true
+    }
     if (增量.话语树 !== undefined) {
       if (本批已写话语树 && 话语树 !== 增量.话语树) throw new Error('「话语树」被两个节点分别写入')
       话语树 = 增量.话语树
@@ -512,7 +538,7 @@ export function 合并写作IR(基础: 写作IR, 增量列表: readonly 写作IR
     话语树 = 物化话语节点(话语树, 汇总补丁, new Map())
   }
 
-  return Object.freeze({ ...基础, 发声者们, 世界, 话语树 })
+  return Object.freeze({ ...基础, 发声者们, 世界, 叙事大纲, 话语树 })
 }
 
 /** 根据阅读阶段投影发声者敏感字段：说话方式仅对表达层可见。 */

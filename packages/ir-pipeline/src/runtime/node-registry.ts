@@ -5,7 +5,7 @@ import { 内容构建参数Schema, 内容构建节点 } from '../pipeline-node/c
 import { 信息结构参数Schema, 信息结构节点 } from '../pipeline-node/information-structure-node.js'
 import { 信息裁剪参数Schema, 信息裁剪节点 } from '../pipeline-node/information-trimming-node.js'
 import { 词汇映射参数Schema, 词汇映射节点 } from '../pipeline-node/lexical-mapping-node.js'
-import { 叙事结构参数Schema, 叙事结构节点 } from '../pipeline-node/narrative-structure-node.js'
+import { 叙事大纲参数Schema, 叙事大纲节点 } from '../pipeline-node/narrative-outline-node.js'
 import { 礼貌策略参数Schema, 礼貌策略节点 } from '../pipeline-node/politeness-node.js'
 import { 韵律参数Schema, 韵律封装节点 } from '../pipeline-node/prosody-node.js'
 import { 语域参数Schema, 语域节点 } from '../pipeline-node/register-node.js'
@@ -14,6 +14,7 @@ import { 修辞扩展参数Schema, 修辞扩展节点 } from '../pipeline-node/r
 import { 言语行为参数Schema, 言语行为节点 } from '../pipeline-node/speech-act-node.js'
 import { 言语呈现参数Schema, 言语呈现节点 } from '../pipeline-node/speech-presentation-node.js'
 import { 话轮参数Schema, 话轮节点 } from '../pipeline-node/turn-taking-node.js'
+import { 话步规划参数Schema, 话步规划节点 } from '../pipeline-node/utterance-plan-node.js'
 
 export type 节点登记项 = Readonly<{
   标识: string
@@ -52,12 +53,14 @@ export class 节点注册表 {
         闲笔数量区间: null,
         转写去修辞: false,
       }),
-      登记(叙事结构参数Schema, (模型, 参数) => new 叙事结构节点(模型, 参数), {
+      登记(叙事大纲参数Schema, (模型, 参数) => new 叙事大纲节点(模型, 参数), {
         叙事推进偏好: '线性顺叙',
         节拍切分倾向: '自然均衡',
         开场方式: '直入进展',
         评议方式: '不作评议',
       }),
+      登记(话步规划参数Schema, (模型, 参数) => new 话步规划节点(模型, 参数), { 互动组织方式: '自然混合' }),
+      登记(话步规划参数Schema, (模型, 参数) => new 话步规划节点(模型, 参数), { 互动组织方式: '自然混合' }),
       登记(语域参数Schema, (_模型, 参数) => new 语域节点(参数), {
         说话方名称: '叙述者',
         听话方名称: null,

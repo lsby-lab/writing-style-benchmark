@@ -101,6 +101,7 @@ export class 流水线规划器 {
     let 槽位 = new Set<string>()
     if (ir.发声者们.length > 0) 槽位.add('发声者们')
     if (ir.世界 !== undefined) 槽位.add('世界')
+    if (ir.叙事大纲 !== undefined) 槽位.add('叙事大纲')
     if (ir.话语树 !== undefined) 槽位.add('话语树')
     return 槽位
   }

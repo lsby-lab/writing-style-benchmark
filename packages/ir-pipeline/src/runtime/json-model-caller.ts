@@ -1,4 +1,4 @@
-import { 从文本提取结果, 校验并复制额外请求参数, 流式请求, type 消息 } from '@lsby/ai-call'
+import { 从文本提取结果, 校验并复制额外请求参数, 流式请求, type 流式请求事件, type 消息 } from '@lsby/ai-call'
 import OpenAI from 'openai'
 import { z } from 'zod'
 import type { 模型调用器, 模型调用选项 } from '../model/pipeline/pipeline-node.js'
@@ -11,6 +11,8 @@ export type 模型连接参数 = Readonly<{
   支持JSON模式?: boolean | undefined
   附加请求参数?: Readonly<Record<string, unknown>> | undefined
   最大并发?: number | undefined
+  最多重试次数?: number | undefined
+  日志?: ((信息: string) => void) | undefined
 }>
 
 export type 模型调用记录 = Readonly<{
@@ -37,25 +39,29 @@ export class 模型校验失败 extends Error {
 
 /**
  * JSON 模型调用器基于 @lsby/ai-call 发起受控请求，并在外部执行 Zod 校验与反馈修正循环。
- * 里面维护了 OpenAI 客户端、请求参数配置与调用轨迹记录。
- * 可以通过它向大模型发起结构化 JSON 调用，并在校验失败时自动把错误原因喂回给模型修正。
+ * 并发控制与传输层重试由底层 @lsby/ai-call 统一负责，此处只透传配置并记录进度日志。
  */
 export class JSON模型调用器 implements 模型调用器 {
-  private readonly 连接: 模型连接参数
-  private readonly 客户端: OpenAI
-  private readonly 默认温度: number
-  private readonly 默认最多轮次: number
-  private readonly 记录列表: 模型调用记录[] = []
-
-  public constructor(连接: 模型连接参数, 默认: { 温度: number; 最多轮次: number }) {
-    this.连接 = 连接
-    this.默认温度 = 默认.温度
-    this.默认最多轮次 = 默认.最多轮次
-    this.客户端 = new OpenAI({
+  public static 创建客户端(连接: 模型连接参数): OpenAI {
+    return new OpenAI({
       baseURL: 连接.baseUrl,
       apiKey: 连接.apiKey === '' ? 'unused' : 连接.apiKey,
       dangerouslyAllowBrowser: true,
     })
+  }
+  private readonly 连接: 模型连接参数
+  private readonly 客户端: OpenAI
+  private readonly 默认温度: number
+  private readonly 默认最多轮次: number
+  private readonly 输出日志: (信息: string) => void
+  private readonly 记录列表: 模型调用记录[] = []
+
+  public constructor(连接: 模型连接参数, 默认: { 温度: number; 最多轮次: number; 客户端?: OpenAI | undefined }) {
+    this.连接 = 连接
+    this.默认温度 = 默认.温度
+    this.默认最多轮次 = 默认.最多轮次
+    this.输出日志 = 连接.日志 ?? ((信息: string): void => console.error(信息))
+    this.客户端 = 默认.客户端 ?? JSON模型调用器.创建客户端(连接)
   }
 
   public async 调用JSON<T>(
@@ -75,6 +81,7 @@ export class JSON模型调用器 implements 模型调用器 {
 
     for (let 轮次 = 1; 轮次 <= 最多轮次; 轮次++) {
       let 开始 = Date.now()
+      this.输出日志(`[模型] 开始 ${阶段} (第 ${String(轮次)}/${String(最多轮次)} 轮)`)
       let 结果 = await 流式请求({
         openai客户端: this.客户端,
         模型名称: this.连接.model,
@@ -82,12 +89,20 @@ export class JSON模型调用器 implements 模型调用器 {
         是否支持函数调用: false,
         是否使用引导前缀: false,
         温度: this.连接.支持温度 === false ? undefined : (选项?.温度 ?? this.默认温度),
+        最大并发: this.连接.最大并发,
+        最多重试次数: this.连接.最多重试次数,
         额外请求参数: 额外参数,
+        回调: async (事件: 流式请求事件): Promise<void> => {
+          if (事件.类型 === '重试') {
+            this.输出日志(`[模型] 传输重试 ${阶段} (第 ${String(事件.次数)} 次): ${事件.原因}`)
+          }
+        },
       })
 
       let 原始 = 结果.原始完整文本
       let 输入token = 结果.用量.输入token数 ?? 0
       let 输出token = 结果.用量.输出token数 ?? 0
+      let 耗时秒 = ((Date.now() - 开始) / 1000).toFixed(1)
       try {
         let 提取对象 = 从文本提取结果(结果.完整文本, z.unknown())
         if (提取对象 === null) throw new Error('回复中未找到有效的 JSON 对象')
@@ -101,6 +116,7 @@ export class JSON模型调用器 implements 模型调用器 {
           校验错误: null,
           原始输出: null,
         })
+        this.输出日志(`[模型] 完成 ${阶段} (${耗时秒}s, in=${String(输入token)}, out=${String(输出token)})`)
         return 校验后
       } catch (错误) {
         最后原因 = 错误 instanceof Error ? 错误.message : String(错误)
@@ -113,6 +129,7 @@ export class JSON模型调用器 implements 模型调用器 {
           校验错误: 最后原因,
           原始输出: 原始,
         })
+        this.输出日志(`[模型] 校验未通过 ${阶段} (第 ${String(轮次)} 轮, ${耗时秒}s): ${最后原因}`)
         消息列表.push(
           { role: 'assistant', content: 原始 },
           { role: 'user', content: `输出未通过校验：${最后原因}\n请直接输出修正后的完整 JSON 对象。` },
