@@ -7,7 +7,7 @@ import {
   type 节点说明书,
   type 节点输入,
 } from '../model/pipeline/pipeline-node.js'
-import { 建立编号表 } from '../tools/tools.js'
+import { 建立编号表, 描述无效引用 } from '../tools/tools.js'
 
 let 题元角色Schema = z.enum(['施事', '受事', '与事', '工具', '处所', '原因', '目标'])
 
@@ -94,7 +94,6 @@ export class 信息结构节点 extends 流水线节点<信息结构参数> {
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
     let 话语树 = ir.话语树
     let 目标小句 = this.收集句子小句(this.收集话步句子(this.收集发声者话步(话语树, 发声者)))
-    let 小句信息结构表 = new Map<小句节点, 信息结构>()
     if (目标小句.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(目标小句, 'C')
@@ -109,14 +108,16 @@ export class 信息结构节点 extends 流水线节点<信息结构参数> {
       `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(信息结构决策Schema))}`,
     ].join('\n')
 
-    await this.模型.调用JSON(
+    let 小句信息结构表 = await this.模型.调用JSON(
       '信息结构规划',
       '你是信息结构规划器（Lambrecht & Rooth）。为小句决定信息包装与焦点落点。',
       提示,
       信息结构决策Schema.transform((决策) => {
+        let 小句信息结构表 = new Map<小句节点, 信息结构>()
         for (let 项 of 决策.小句决策) {
           let 小句 = 编号表.编号到节点.get(项.小句编号)
-          if (小句 === undefined) throw new Error(`未知小句编号：${项.小句编号}`)
+          if (小句 === undefined)
+            throw new Error(描述无效引用('小句编号', 项.小句编号, '待处理的小句编号', 编号表.全部编号))
           小句信息结构表.set(
             小句,
             Object.freeze({

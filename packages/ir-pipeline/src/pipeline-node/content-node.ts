@@ -17,7 +17,7 @@ import {
   type 节点说明书,
   type 节点输入,
 } from '../model/pipeline/pipeline-node.js'
-import { 构建传递闭包 } from '../tools/tools.js'
+import { 描述无效引用, 构建传递闭包 } from '../tools/tools.js'
 
 let 标识Schema = z.string().trim().min(1)
 let 题元角色Schema = z.enum(['施事', '受事', '与事', '工具', '处所', '原因', '目标'])
@@ -30,18 +30,7 @@ let 命题语义Schema = z
 
 let 内容输出Schema = z
   .object({
-    发声者列表: z
-      .array(
-        z
-          .object({
-            名称: 标识Schema,
-            类别: z.enum(['人物', '叙述者', '舞台说明']),
-            描述: 标识Schema,
-            说话方式: 标识Schema,
-          })
-          .strict(),
-      )
-      .min(1),
+    发声者列表: z.array(z.object({ 名称: 标识Schema, 描述: 标识Schema, 说话方式: 标识Schema }).strict()).min(1),
     核心话题: 标识Schema,
     实体列表: z
       .array(
@@ -71,13 +60,30 @@ let 内容输出Schema = z
           .strict(),
       ]),
     ),
-    事件先后: z.array(先后Schema),
-    范围先后: z.array(先后Schema),
-    范围包含: z.array(z.object({ 外key: 标识Schema, 内key: 标识Schema }).strict()),
+    事件先后: z
+      .array(先后Schema)
+      .describe(
+        '按事情实际发生的时间填，与文中先提到谁无关；只能填事件列表中的 key。两个事件所在的时间范围已有先后时不必再填，更不能填反',
+      ),
+    范围先后: z.array(先后Schema).describe('只能填时间范围列表中的 key，不能填事件'),
+    范围包含: z
+      .array(z.object({ 外key: 标识Schema, 内key: 标识Schema }).strict())
+      .describe(
+        '较长的时间范围包含较短的时间范围，两个 key 都只能填时间范围列表中的 key；事件属于哪个时间范围由事件的「时间范围key」表示，不写在这里；没有则填 []',
+      ),
     内容关系列表: z
       .array(
         z
-          .object({ 源key: 标识Schema, 目标key: 标识Schema, 关系: z.enum(['因果', '条件']), 反事实: z.boolean() })
+          .object({
+            源key: 标识Schema,
+            目标key: 标识Schema,
+            关系: z
+              .enum(['因果', '条件', '防止'])
+              .describe(
+                '因果：源导致目标；条件：源成立则目标成立；防止：做到源就能避免目标发生，目标写被避免的那件事本身，不加「否定」',
+              ),
+            反事实: z.boolean(),
+          })
           .strict(),
       )
       .describe('源key 与目标key 必须引用命题列表中的 key，不能填事件或实体 key'),
@@ -89,9 +95,32 @@ type 内容输出数据 = z.infer<typeof 内容输出Schema>
 export let 内容构建参数Schema = z
   .object({
     约定发声者列表: z
-      .array(标识Schema)
+      .array(
+        z
+          .object({
+            名称: 标识Schema,
+            类别: z
+              .enum(['人物', '叙述者', '舞台说明'])
+              .describe(
+                '人物：在所写情境里以自己的身份开口说话或写字的人；叙述者：在情境之外讲述的声音；舞台说明：剧本里描写动作与场面的文字，最多一个',
+              ),
+          })
+          .strict(),
+      )
       .min(1)
-      .describe('组图时约定的全部发声者名称列表，内容构建节点必须严格按此名单建出对应的发声者与人物实体'),
+      .superRefine((列表, 上下文) => {
+        let 已有名称 = new Set<string>()
+        for (let 项 of 列表) {
+          if (已有名称.has(项.名称)) 上下文.addIssue({ code: 'custom', message: `发声者名称重复：${项.名称}` })
+          已有名称.add(项.名称)
+        }
+        if (列表.filter((项) => 项.类别 === '舞台说明').length > 1) {
+          上下文.addIssue({ code: 'custom', message: '舞台说明最多只能有一个' })
+        }
+      })
+      .describe(
+        '组图时约定的全部发声者及其类别，内容构建节点严格按此名单建出对应的发声者与人物实体。成品中若会有不是人物亲口说的文字（场景、动作、旁白、心理），须为它安排舞台说明或叙述者，不能只列人物',
+      ),
     事件颗粒度: z
       .enum(['宏观概括', '均衡叙事', '微观细致'])
       .describe('事件拆解的细密程度：宏观概括只留关键节点，微观细致把细小动作与状态变化分别建成事件'),
@@ -120,7 +149,7 @@ export class 内容构建节点 extends 流水线节点<内容构建参数> {
     标识: '内容构建',
     依据: '经典 NLG 内容规划；新戴维森事件语义与时间区间拓扑；Lakoff & Johnson 概念隐喻理论（去修辞还原）',
     解决的问题: '从自然语言任务中识别发声各方，并构建独立于讲述方式的世界层（实体、时间、事件、命题与逻辑关系）',
-    适用情形: '所有写作流水线的起点，接收自然语言指令并输出初始中间表示',
+    适用情形: '需要重新构思内容、情节或人物，或从零写一篇时的起点；内容会被拆开重新讲述，用户给的原句不会原样留下',
     输入: { 形态: '自然语言' },
     输出: { 形态: '中间表示', 槽位: ['发声者们', '世界'] },
   }
@@ -146,9 +175,6 @@ export class 内容构建节点 extends 流水线节点<内容构建参数> {
       问题.push('缺少世界模型')
       return 问题
     }
-    if (发声者们.filter((者) => 者.类别 === '舞台说明').length > 1) {
-      问题.push('舞台说明最多只能有一个')
-    }
     let 名称集合 = new Set<string>()
     for (let 者 of 发声者们) {
       if (名称集合.has(者.名称)) 问题.push(`发声者名称重复：${者.名称}`)
@@ -157,13 +183,13 @@ export class 内容构建节点 extends 流水线节点<内容构建参数> {
         问题.push(`人物发声者「${者.名称}」在世界实体列表中缺少对应的人称实体`)
       }
     }
-    for (let 约定名称 of this.参数.约定发声者列表) {
+    for (let { 名称: 约定名称 } of this.参数.约定发声者列表) {
       if (名称集合.has(约定名称) === false) {
         问题.push(`缺少约定发声者「${约定名称}」`)
       }
     }
     for (let 实际名称 of 名称集合) {
-      if (this.参数.约定发声者列表.includes(实际名称) === false) {
+      if (this.参数.约定发声者列表.some((项) => 项.名称 === 实际名称) === false) {
         问题.push(`出现了未在约定名单中的发声者「${实际名称}」`)
       }
     }
@@ -187,8 +213,11 @@ export class 内容构建节点 extends 流水线节点<内容构建参数> {
     let 提示 = [
       `写作任务：${任务文本}`,
       `内容构建参数：${JSON.stringify(this.参数)}`,
-      `必须严格使用以下发声者名称列表（不得增删或改名）：${this.参数.约定发声者列表.join('、')}。`,
-      '请先为约定名单中的每一方确定类别（人物、叙述者或舞台说明）、描述与说话方式，再构建独立于讲述方式的世界层（实体、时间范围、事件、命题与逻辑关系）。',
+      `必须严格使用以下发声者名称列表（不得增删或改名，括号内是已定好的类别）：${this.参数.约定发声者列表
+        .map((项) => `${项.名称}（${项.类别}）`)
+        .join('、')}。`,
+      '世界层描述的是最终要写成的内容，不是对现成文字的摘录。任务附有现成文字时，先按用户的话分清哪些沿用、哪些要换：要换的部分须重新构思出不同的内容，沿用的部分才照原文建模。',
+      '请先为约定名单中的每一方确定描述与说话方式，名称只写括号前的部分，再构建独立于讲述方式的世界层（实体、时间范围、事件、命题与逻辑关系）。',
       '每个人物发声者在实体列表中必须有一个对应的人称实体，且概念原型与发声者名称相同。',
       '事件列表中的每一个事件，在命题列表中至少要有一条「事件断言」命题引用它，不得留下没有命题承载的孤立事件。',
       '人物开口说话这件事属于讲述层，不建成以“说/问/回答”为谓词的事件；话里涉及的事实、看法与请求按其本身建成事件或命题。',
@@ -203,7 +232,7 @@ export class 内容构建节点 extends 流水线节点<内容构建参数> {
 
     let 水合 = await this.模型.调用JSON(
       '内容构建',
-      '你是形式语义与发声角色规划器。负责从自然语言任务提取发声各方与纯粹的世界层语义模型。',
+      '你是形式语义与发声角色规划器。负责按自然语言任务构思要写的内容，建立发声各方与纯粹的世界层语义模型。',
       提示,
       内容输出Schema.transform((数据) => this.水合输出(数据)),
     )
@@ -213,6 +242,19 @@ export class 内容构建节点 extends 流水线节点<内容构建参数> {
 
   private 水合输出(数据: 内容输出数据): Readonly<{ 发声者们: readonly 发声者[]; 世界: 世界模型 }> {
     let 错误: string[] = []
+    let 各类key = {
+      实体: new Set(数据.实体列表.map((项) => 项.key)),
+      时间范围: new Set(数据.时间范围列表.map((项) => 项.key)),
+      事件: new Set(数据.事件列表.map((项) => 项.key)),
+      命题: new Set(数据.命题列表.map((项) => 项.key)),
+    }
+    let 报告无效引用 = (位置: string, 键: string, 应填: keyof typeof 各类key): void => {
+      if (各类key[应填].has(键)) return // 该项已声明，只是自身有错，错误已另行记录
+      let 实际 = Object.entries(各类key).find(([, 键集]) => 键集.has(键))?.[0]
+      错误.push(
+        描述无效引用(位置, 键, `${应填}列表中的 key`, 各类key[应填], 实际 === undefined ? undefined : `${实际}的 key`),
+      )
+    }
     let 实体索引 = new Map<string, 话语实体>()
     for (let 项 of 数据.实体列表) {
       if (实体索引.has(项.key)) 错误.push(`重复实体 key：${项.key}`)
@@ -230,7 +272,7 @@ export class 内容构建节点 extends 流水线节点<内容构建参数> {
       for (let 论元 of 语义.论元) {
         let 实体 = 实体索引.get(论元.实体key)
         if (实体 === undefined) {
-          错误.push(`${位置} 引用了不存在的实体：${论元.实体key}`)
+          报告无效引用(`${位置} 的实体key`, 论元.实体key, '实体')
           continue
         }
         if (论元表[论元.角色] !== undefined) {
@@ -247,7 +289,7 @@ export class 内容构建节点 extends 流水线节点<内容构建参数> {
       if (事件索引.has(项.key)) 错误.push(`重复事件 key：${项.key}`)
       let 范围 = 范围索引.get(项.时间范围key)
       if (范围 === undefined) {
-        错误.push(`事件 ${项.key} 引用了不存在的时间范围：${项.时间范围key}`)
+        报告无效引用(`事件 ${项.key} 的时间范围key`, 项.时间范围key, '时间范围')
         continue
       }
       事件索引.set(项.key, Object.freeze({ 核心发生: 水合语义(项.核心发生, `事件 ${项.key}`), 时间范围: 范围 }))
@@ -260,13 +302,13 @@ export class 内容构建节点 extends 流水线节点<内容构建参数> {
       switch (项.类型) {
         case '事件断言': {
           let 事件项 = 事件索引.get(项.事件key)
-          if (事件项 === undefined) 错误.push(`命题 ${项.key} 引用了不存在的事件：${项.事件key}`)
+          if (事件项 === undefined) 报告无效引用(`命题 ${项.key} 的事件key`, 项.事件key, '事件')
           else 命题索引.set(项.key, Object.freeze({ 算子, 类型: '事件断言', 事件: 事件项 }))
           break
         }
         case '时限状态': {
           let 范围 = 范围索引.get(项.有效范围key)
-          if (范围 === undefined) 错误.push(`命题 ${项.key} 引用了不存在的时间范围：${项.有效范围key}`)
+          if (范围 === undefined) 报告无效引用(`命题 ${项.key} 的有效范围key`, 项.有效范围key, '时间范围')
           else
             命题索引.set(
               项.key,
@@ -280,37 +322,37 @@ export class 内容构建节点 extends 流水线节点<内容构建参数> {
       }
     }
 
-    let 取边 = <T>(表: ReadonlyMap<string, T>, 键: string, 描述: string): T | undefined => {
+    let 取边 = <T>(表: ReadonlyMap<string, T>, 键: string, 描述: string, 类别: keyof typeof 各类key): T | undefined => {
       let 值 = 表.get(键)
-      if (值 === undefined) 错误.push(`${描述}引用了不存在的 key：${键}`)
+      if (值 === undefined) 报告无效引用(描述, 键, 类别)
       return 值
     }
 
     let 范围包含边: Array<[时间范围, 时间范围]> = []
     for (let 边 of 数据.范围包含) {
-      let 外 = 取边(范围索引, 边.外key, '范围包含')
-      let 内 = 取边(范围索引, 边.内key, '范围包含')
+      let 外 = 取边(范围索引, 边.外key, '范围包含的外key', '时间范围')
+      let 内 = 取边(范围索引, 边.内key, '范围包含的内key', '时间范围')
       if (外 !== undefined && 内 !== undefined) 范围包含边.push([外, 内])
     }
 
     let 范围先后边: Array<[时间范围, 时间范围]> = []
     for (let 边 of 数据.范围先后) {
-      let 先 = 取边(范围索引, 边.先key, '范围先后')
-      let 后 = 取边(范围索引, 边.后key, '范围先后')
+      let 先 = 取边(范围索引, 边.先key, '范围先后的先key', '时间范围')
+      let 后 = 取边(范围索引, 边.后key, '范围先后的后key', '时间范围')
       if (先 !== undefined && 后 !== undefined) 范围先后边.push([先, 后])
     }
 
     let 事件先后边: Array<[事件, 事件]> = []
     for (let 边 of 数据.事件先后) {
-      let 先 = 取边(事件索引, 边.先key, '事件先后')
-      let 后 = 取边(事件索引, 边.后key, '事件先后')
+      let 先 = 取边(事件索引, 边.先key, '事件先后的先key', '事件')
+      let 后 = 取边(事件索引, 边.后key, '事件先后的后key', '事件')
       if (先 !== undefined && 后 !== undefined) 事件先后边.push([先, 后])
     }
 
     let 关系们: 内容关系[] = []
     for (let 项 of 数据.内容关系列表) {
-      let 源 = 取边(命题索引, 项.源key, '内容关系（须填命题key）')
-      let 目标 = 取边(命题索引, 项.目标key, '内容关系（须填命题key）')
+      let 源 = 取边(命题索引, 项.源key, '内容关系的源key', '命题')
+      let 目标 = 取边(命题索引, 项.目标key, '内容关系的目标key', '命题')
       if (源 === undefined || 目标 === undefined) continue
       if (源 === 目标) 错误.push('内容关系不能连接同一命题')
       if (项.反事实 && 项.关系 !== '条件') 错误.push('反事实仅适用于条件关系')
@@ -331,8 +373,11 @@ export class 内容构建节点 extends 流水线节点<内容构建参数> {
     let 实体们 = Object.freeze([...实体索引.values()])
     let 命题们 = Object.freeze([...命题索引.values()])
 
-    let 范围包含传递 = 构建传递闭包(范围们, 范围包含边, 错误, '范围包含')
-    let 范围先后传递 = 构建传递闭包(范围们, 范围先后边, 错误, '范围先后')
+    let 描述范围 = (范围: 时间范围): string => `「${范围.说明}」`
+    let 事件key表 = new Map([...事件索引].map(([key, 事件]) => [事件, key]))
+    let 描述事件 = (事件: 事件): string => `「${事件key表.get(事件) ?? 事件.核心发生.谓词}」`
+    let 范围包含传递 = 构建传递闭包(范围们, 范围包含边, 错误, '范围包含', 描述范围)
+    let 范围先后传递 = 构建传递闭包(范围们, 范围先后边, 错误, '范围先后', 描述范围)
 
     let 范围包含 = (外: 时间范围, 内: 时间范围): boolean => 外 === 内 || 范围包含传递.get(外)?.has(内) === true
     let 范围先于 = (先: 时间范围, 后: 时间范围): boolean => {
@@ -358,27 +403,41 @@ export class 内容构建节点 extends 流水线节点<内容构建参数> {
         if (范围先于(先, 后)) 下推边.push([先, 后])
       }
     }
-    范围先后传递 = 构建传递闭包(范围们, 下推边, 错误, '推导范围先后')
+    范围先后传递 = 构建传递闭包(范围们, 下推边, 错误, '推导范围先后', 描述范围)
+
+    for (let [先, 后] of 事件先后边) {
+      if (范围先于(后.时间范围, 先.时间范围)) {
+        错误.push(
+          `事件先后填了 ${描述事件(先)} 早于 ${描述事件(后)}，但前者在时间范围${描述范围(先.时间范围)}，后者在更早的${描述范围(后.时间范围)}；请删掉这一条，或改正事件的时间范围`,
+        )
+      }
+    }
+    if (错误.length > 0) throw new Error(`世界模型拓扑校验失败：\n${错误.join('\n')}`)
 
     for (let 先 of 事件们) {
       for (let 后 of 事件们) {
         if (范围先于(先.时间范围, 后.时间范围)) 事件先后边.push([先, 后])
       }
     }
-    let 事件先后传递 = 构建传递闭包(事件们, 事件先后边, 错误, '事件先后')
+    let 事件先后传递 = 构建传递闭包(事件们, 事件先后边, 错误, '事件先后', 描述事件)
 
     if (错误.length > 0) throw new Error(`世界模型拓扑校验失败：\n${错误.join('\n')}`)
 
+    let 类别表 = new Map(this.参数.约定发声者列表.map((项) => [项.名称, 项.类别]))
     let 发声者们: 发声者[] = 数据.发声者列表.map((项) => {
-      switch (项.类别) {
+      let 类别 = 类别表.get(项.名称)
+      if (类别 === undefined) {
+        throw new Error(描述无效引用('发声者列表的名称', 项.名称, '约定的发声者名称', 类别表.keys()))
+      }
+      switch (类别) {
         case '人物': {
           let 对应实体 = 实体们.find((实体) => 实体.概念原型 === 项.名称 && 实体.实体类别 === '人称')
-          return Object.freeze({ 名称: 项.名称, 描述: 项.描述, 说话方式: 项.说话方式, 类别: '人物', 对应实体 })
+          return Object.freeze({ ...项, 类别, 对应实体 })
         }
         case '叙述者':
-          return Object.freeze({ 名称: 项.名称, 描述: 项.描述, 说话方式: 项.说话方式, 类别: '叙述者' })
+          return Object.freeze({ ...项, 类别 })
         case '舞台说明':
-          return Object.freeze({ 名称: 项.名称, 描述: 项.描述, 说话方式: 项.说话方式, 类别: '舞台说明' })
+          return Object.freeze({ ...项, 类别 })
       }
     })
 

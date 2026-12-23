@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import type { 写作IR } from '../model/ir/ir.js'
 import type { 冲突裁决, 冲突裁决器, 合并冲突 } from '../model/ir/json-merge.js'
-import type { 流水线 } from '../model/pipeline/pipeline.js'
-import { JSON模型调用器, type 模型对话记录, type 模型连接参数 } from './json-model-caller.js'
+import type { 流水线, 流水线初始输入, 流水线执行回调, 流水线边, 节点完成记录 } from '../model/pipeline/pipeline.js'
+import { JSON模型调用器, type 模型对话会话, type 模型对话记录, type 模型连接参数 } from './json-model-caller.js'
 import { 节点注册表 } from './node-registry.js'
 import { 流水线规划器 } from './pipeline-planner.js'
 
@@ -10,21 +10,12 @@ let 运行选项Schema = z
   .object({
     规划温度: z.number().min(0).max(2).default(0.6),
     执行温度: z.number().min(0).max(2).default(0.35),
-    质检温度: z.number().min(0).max(2).default(0.2),
+    裁决温度: z.number().min(0).max(2).default(0.2),
     每步最多尝试: z.number().int().min(1).max(10).default(4),
-    最多质检修复轮数: z.number().int().min(0).max(5).default(2),
-    共享会话: z.boolean().default(false),
   })
   .strict()
 
 export type 写作运行选项 = z.input<typeof 运行选项Schema>
-
-let 质检结果Schema = z
-  .object({
-    是否搭配: z.boolean().describe('产出的文章是否与用户最初布置的写作任务在内容、口吻、人设与要求上相符'),
-    修改意见: z.array(z.string().trim().min(1)).describe('若不搭配，列出具体的修改建议；搭配时填 []'),
-  })
-  .strict()
 
 let 冲突裁决Schema = z
   .object({
@@ -38,28 +29,48 @@ let 冲突裁决Schema = z
   })
   .strict()
 
+export type 流程节点进度 = Readonly<{
+  名称: string
+  类型: string
+  /** 这一步解决什么问题，取自节点说明书。 */
+  用途: string
+  参数: unknown
+  状态: '等待' | '运行中' | '完成' | '失败'
+  /** 开始至完成（或失败）的耗时；未结束时为 null。 */
+  耗时毫秒: number | null
+}>
+
+/** 规划出的流程图与每一步的进度；节点按执行先后排列。 */
+export type 写作流程 = Readonly<{ 节点列表: readonly 流程节点进度[]; 边列表: readonly 流水线边[] }>
+
 export type 写作进度快照 = Readonly<{
   状态: '运行中' | '成功' | '失败'
   总耗时毫秒: number
-  质检修复次数: number
   当前IR: 写作IR | null
+  /** 流水线尚未规划好时为 null。 */
+  流程: 写作流程 | null
   对话列表: readonly 模型对话记录[]
   最新对话?: 模型对话记录 | undefined
+  /** 刚完成的节点；序号按完成先后递增。 */
+  最新节点?: (节点完成记录 & Readonly<{ 序号: number }>) | undefined
   错误信息?: string | undefined
 }>
 
 export type 写作运行结果 = Readonly<{
   正文: string
+  /** 与正文对应的中间表示；正文不是由中间表示直接写成时为 null。 */
   最终IR: 写作IR | null
-  质检修复次数: number
   调用记录: readonly 模型对话记录[]
   总耗时毫秒: number
 }>
 
+/** 用户接着上一次的结果继续提要求时，上一次留下的正文与中间表示。 */
+export type 上次写作 = Pick<写作运行结果, '正文' | '最终IR'>
+
 /**
  * 写作运行器是整套受控写作系统的顶层编排入口。
- * 里面组合了模型连接参数与质检修复轮数配置。
- * 可以通过它完成“AI 组图 -> 执行流水线 -> AI 质检 -> 不合格时局部修复再重审”的完整闭环。
+ * 里面组合了模型连接参数与各步温度、重试次数配置。
+ * 可以通过它让 AI 按用户的话规划流水线并执行得到正文；带上上一次的结果，就能接着提意见修改。
  */
 export class 写作运行器 {
   private readonly 连接: 模型连接参数
@@ -71,7 +82,7 @@ export class 写作运行器 {
     this.选项 = 运行选项Schema.parse(选项 ?? {})
   }
 
-  public async 运行(任务: string, 进度回调?: (快照: 写作进度快照) => void): Promise<写作运行结果> {
+  public async 运行(任务: string, 进度回调?: (快照: 写作进度快照) => void, 上次?: 上次写作): Promise<写作运行结果> {
     if (任务.trim() === '') throw new Error('写作任务不能为空')
     let 开始 = Date.now()
     let 输出日志 = this.连接.日志 ?? ((信息: string): void => console.error(信息))
@@ -79,108 +90,107 @@ export class 写作运行器 {
     let 下一个序号 = 1
     let 分配序号 = (): number => 下一个序号++
     let 全部对话 = new Map<number, 模型对话记录>()
-    let 渲染前IR: 写作IR | null = null
-    let 质检修复次数 = 0
+    let 最终IR: 写作IR | null = null
+    let 流程: 写作流程 | null = null
+    let 当前步骤: { 名称: string; 开始: number } | null = null
 
     let 排序对话列表 = (): readonly 模型对话记录[] =>
       Object.freeze([...全部对话.values()].sort((甲, 乙) => 甲.序号 - 乙.序号))
 
-    let 推送快照 = (状态: 写作进度快照['状态'], 最新对话?: 模型对话记录, 错误信息?: string): void => {
+    let 错误信息: string | undefined
+    let 推送快照 = (状态: 写作进度快照['状态'], 最新: Pick<写作进度快照, '最新对话' | '最新节点'> = {}): void => {
       if (进度回调 === undefined) return
       进度回调({
         状态,
         总耗时毫秒: Date.now() - 开始,
-        质检修复次数,
-        当前IR: 渲染前IR,
+        当前IR: 最终IR,
+        流程,
         对话列表: 排序对话列表(),
-        ...(最新对话 === undefined ? {} : { 最新对话 }),
+        ...最新,
         ...(错误信息 === undefined ? {} : { 错误信息 }),
       })
     }
 
-    let 对话更新回调 = (对话: 模型对话记录): void => {
-      全部对话.set(对话.序号, 对话)
-      推送快照('运行中', 对话)
+    let 更新步骤 = (名称: string, 变化: Partial<流程节点进度>): void => {
+      if (流程 === null) return
+      流程 = { ...流程, 节点列表: 流程.节点列表.map((项) => (项.名称 === 名称 ? { ...项, ...变化 } : 项)) }
     }
 
-    let 会话种子 = new JSON模型调用器(this.连接, {
-      温度: this.选项.执行温度,
-      最多轮次: this.选项.每步最多尝试,
-      客户端: 共享客户端,
-      对话更新回调,
-      分配序号,
-    })
-    let 共享会话 = this.选项.共享会话
-      ? 会话种子.创建会话(
-          '流水线共享对话',
-          '你是受控写作流水线的协同专家。我们将按拓扑顺序依次完成流水线规划、世界构建、叙事大纲、话步与各表达层标注及最终成文；请严格遵守每一步的角色要求与 JSON 协议，并保持上下文连贯。',
-        )
-      : undefined
+    let 已完成节点数 = 0
+    let 执行回调: 流水线执行回调 = {
+      节点开始: (名称) => {
+        当前步骤 = { 名称, 开始: Date.now() }
+        更新步骤(名称, { 状态: '运行中' })
+        推送快照('运行中')
+      },
+      节点完成: (记录) => {
+        更新步骤(记录.名称, { 状态: '完成', 耗时毫秒: 当前步骤 === null ? null : Date.now() - 当前步骤.开始 })
+        当前步骤 = null
+        已完成节点数++
+        推送快照('运行中', { 最新节点: { ...记录, 序号: 已完成节点数 } })
+      },
+    }
 
-    let 规划模型 = new JSON模型调用器(this.连接, {
-      温度: this.选项.规划温度,
-      最多轮次: this.选项.每步最多尝试,
-      客户端: 共享客户端,
-      对话更新回调,
-      分配序号,
-      共享会话,
-    })
-    let 节点模型 = new JSON模型调用器(this.连接, {
-      温度: this.选项.执行温度,
-      最多轮次: this.选项.每步最多尝试,
-      客户端: 共享客户端,
-      对话更新回调,
-      分配序号,
-      共享会话,
-    })
-    let 质检模型 = new JSON模型调用器(this.连接, {
-      温度: this.选项.质检温度,
-      最多轮次: this.选项.每步最多尝试,
-      客户端: 共享客户端,
-      对话更新回调,
-      分配序号,
-      共享会话,
-    })
+    let 标记失败 = (): void => {
+      if (当前步骤 !== null) 更新步骤(当前步骤.名称, { 状态: '失败', 耗时毫秒: Date.now() - 当前步骤.开始 })
+    }
+
+    let 对话更新回调 = (对话: 模型对话记录): void => {
+      全部对话.set(对话.序号, 对话)
+      推送快照('运行中', { 最新对话: 对话 })
+    }
+
+    let 创建模型 = (温度: number, 共享会话?: 模型对话会话): JSON模型调用器 =>
+      new JSON模型调用器(this.连接, {
+        温度,
+        最多轮次: this.选项.每步最多尝试,
+        客户端: 共享客户端,
+        对话更新回调,
+        分配序号,
+        共享会话,
+      })
+    // 规划、各节点与冲突裁决在同一个对话中依次进行，后面的步骤能看到前面的全部内容。
+    let 共享会话 = 创建模型(this.选项.执行温度).创建会话(
+      '流水线共享对话',
+      '你是受控写作流水线的协同专家。我们将按拓扑顺序依次完成流水线规划、世界构建、叙事大纲、话步与各表达层标注及最终成文；请严格遵守每一步的角色要求与 JSON 协议，并保持上下文连贯。',
+    )
+
+    let 规划模型 = 创建模型(this.选项.规划温度, 共享会话)
+    let 节点模型 = 创建模型(this.选项.执行温度, 共享会话)
+    let 裁决模型 = 创建模型(this.选项.裁决温度, 共享会话)
 
     try {
       let 规划器 = new 流水线规划器(this.注册表, 规划模型, 节点模型)
-      let 裁决器 = this.创建冲突裁决器(质检模型, 输出日志)
-      输出日志('[流水线] 开始规划首轮流水线')
-      let 首轮流水线 = await 规划器.规划首轮流水线(任务)
-      输出日志(`[流水线] 首轮规划完成（共 ${String(首轮流水线.获得拓扑序().length)} 个节点），开始执行`)
-      let 首轮结果 = await this.执行并取唯一文本(首轮流水线, { 形态: '自然语言', 文本: 任务 }, 裁决器)
-      let 正文 = 首轮结果.正文
-      渲染前IR = 首轮结果.渲染前IR
+      let 裁决器 = this.创建冲突裁决器(裁决模型, 输出日志)
+      let 输入: 流水线初始输入 = { 文本: 任务, 稿件: 上次?.正文, ir: 上次?.最终IR ?? undefined }
+      输出日志('[流水线] 开始规划')
+      let 流水线实例 = await 规划器.规划流水线(输入)
+      输出日志(`[流水线] 规划完成：${流水线实例.获得拓扑序().join('、')}`)
+      流程 = this.建立流程(流水线实例)
       推送快照('运行中')
-
-      for (let 轮 = 0; 轮 < this.选项.最多质检修复轮数; 轮++) {
-        输出日志(`[流水线] 开始第 ${String(轮 + 1)} 轮成文质检`)
-        let 质检 = await this.执行质检(质检模型, 任务, 正文)
-        if (质检.是否搭配 || 渲染前IR === null) {
-          输出日志('[流水线] 成文质检通过')
-          break
-        }
-
-        输出日志(`[流水线] 质检未通过（${String(质检.修改意见.length)} 条意见），开始局部修复`)
-        let 修复流水线 = await 规划器.规划修复流水线({
-          任务,
-          渲染前IR,
-          修改意见: 质检.修改意见.length > 0 ? 质检.修改意见 : ['产出文章与原始任务要求不够贴合，请优化表达与成文'],
-        })
-        let 修复结果 = await this.执行并取唯一文本(修复流水线, { 形态: '中间表示', ir: 渲染前IR }, 裁决器)
-        正文 = 修复结果.正文
-        渲染前IR = 修复结果.渲染前IR
-        质检修复次数++
-        推送快照('运行中')
-      }
+      let 结果 = await this.执行并取唯一文本(流水线实例, 输入, 裁决器, 执行回调)
+      最终IR = 结果.最终IR
 
       let 总耗时毫秒 = Date.now() - 开始
-      输出日志(`[流水线] 运行完成，总耗时 ${(总耗时毫秒 / 1000).toFixed(1)}s，质检修复 ${String(质检修复次数)} 次`)
+      输出日志(`[流水线] 运行完成，总耗时 ${(总耗时毫秒 / 1000).toFixed(1)}s`)
       推送快照('成功')
-      return { 正文, 最终IR: 渲染前IR, 质检修复次数, 调用记录: 排序对话列表(), 总耗时毫秒 }
+      return { 正文: 结果.正文, 最终IR, 调用记录: 排序对话列表(), 总耗时毫秒 }
     } catch (错误) {
-      推送快照('失败', undefined, 错误 instanceof Error ? 错误.message : String(错误))
+      错误信息 = 错误 instanceof Error ? 错误.message : String(错误)
+      标记失败()
+      推送快照('失败')
       throw 错误
+    }
+  }
+
+  private 建立流程(流水线实例: 流水线): 写作流程 {
+    return {
+      节点列表: 流水线实例.获得拓扑序().map((名称) => {
+        let 节点 = 流水线实例.获得节点(名称)
+        let 说明书 = 节点.获得说明书()
+        return { 名称, 类型: 说明书.标识, 用途: 说明书.解决的问题, 参数: 节点.获得参数(), 状态: '等待', 耗时毫秒: null }
+      }),
+      边列表: 流水线实例.获得边列表(),
     }
   }
 
@@ -206,38 +216,19 @@ export class 写作运行器 {
 
   private async 执行并取唯一文本(
     流水线实例: 流水线,
-    输入: { 形态: '自然语言'; 文本: string } | { 形态: '中间表示'; ir: 写作IR },
+    输入: 流水线初始输入,
     裁决器: 冲突裁决器,
-  ): Promise<{ 正文: string; 渲染前IR: 写作IR | null }> {
-    let 结果 = await 流水线实例.执行(输入, 裁决器, this.选项.共享会话)
+    执行回调: 流水线执行回调,
+  ): Promise<{ 正文: string; 最终IR: 写作IR | null }> {
+    let 结果 = await 流水线实例.执行(输入, 裁决器, 执行回调)
     let 出口们 = 流水线实例.获得出口节点名列表()
     let 唯一出口 = 出口们[0]
     let 产出 = 唯一出口 === undefined ? undefined : 结果.出口产出表.get(唯一出口)
-    if (产出?.形态 !== '自然语言') {
+    if (唯一出口 === undefined || 产出?.形态 !== '自然语言') {
       throw new Error('流水线出口节点未产出自然语言文本')
     }
-    return { 正文: 产出.文本, 渲染前IR: 结果.最终IR }
-  }
-
-  private async 执行质检(
-    质检模型: JSON模型调用器,
-    任务: string,
-    正文: string,
-  ): Promise<z.infer<typeof 质检结果Schema>> {
-    return 质检模型.调用JSON(
-      '成文质检',
-      '你是严格的文章质检员，负责判断生成的文章是否忠实、贴合地完成了用户的原始写作任务。',
-      [
-        '## 原始写作任务',
-        任务,
-        '',
-        '## 产出的文章',
-        正文,
-        '',
-        '请判断产出的文章是否与原始任务搭配；若不搭配，给出具体可执行的修改意见。',
-        `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(质检结果Schema))}`,
-      ].join('\n'),
-      质检结果Schema,
-    )
+    // 出口直接在文字上改动时，中间表示已与正文不符，不能留给下一次使用。
+    let 与正文对应 = 流水线实例.获得节点(唯一出口).获得说明书().输入.形态 === '中间表示'
+    return { 正文: 产出.文本, 最终IR: 与正文对应 ? 结果.最终IR : null }
   }
 }

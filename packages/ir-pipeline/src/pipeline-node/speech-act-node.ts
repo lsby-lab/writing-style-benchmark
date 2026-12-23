@@ -7,7 +7,7 @@ import {
   type 节点说明书,
   type 节点输入,
 } from '../model/pipeline/pipeline-node.js'
-import { 建立编号表 } from '../tools/tools.js'
+import { 建立编号表, 描述无效引用 } from '../tools/tools.js'
 
 let 题元角色Schema = z.enum(['施事', '受事', '与事', '工具', '处所', '原因', '目标'])
 
@@ -16,7 +16,6 @@ export let 言语行为参数Schema = z
     发声者名称: z.string().trim().min(1),
     语力偏好: z.enum(['陈述为主', '夹叙夹议反问', '情绪外放感叹']),
     情绪波动幅度: z.enum(['克制平稳', '适中起伏', '强烈鲜明']),
-    允许行为列表: z.array(z.enum(['断言', '质问', '祈使', '感叹', '反讽', '寒暄或应答'])).min(1),
   })
   .strict()
 
@@ -44,8 +43,8 @@ let 言语行为决策Schema = z
  * 言语行为节点为每句完整话语赋予交际施为之力。
  * 理论基础：Austin (1962) 与 Searle (1969/1976) 言语行为理论（Speech Act Theory），
  * 区分命题内容与以言行事之力（Illocutionary Force），并工程化纳入反讽与纯寒暄行为。
- * 里面保存了目标发声者名称、语力偏好与白名单参数，以及模型调用器。
- * 可以通过它为目标发声者的每个句子标注言语行为并校验白名单合规性。
+ * 里面保存了目标发声者名称、语力偏好与情绪波动参数，以及模型调用器。
+ * 可以通过它为目标发声者的每个句子标注言语行为，并检查是否有漏标。
  */
 export class 言语行为节点 extends 流水线节点<言语行为参数> {
   public override readonly 说明书: 节点说明书 = {
@@ -75,11 +74,7 @@ export class 言语行为节点 extends 流水线节点<言语行为参数> {
     let 目标句子 = this.收集话步句子(this.收集发声者话步(产出.ir.话语树, 发声者))
     let 问题: string[] = []
     for (let 句子 of 目标句子) {
-      let 行为 = 句子.言语行为
-      if (行为 === undefined) 问题.push('存在未标注言语行为的句子')
-      else if (this.参数.允许行为列表.includes(行为.行为) === false) {
-        问题.push(`言语行为「${行为.行为}」不在允许列表中`)
-      }
+      if (句子.言语行为 === undefined) 问题.push('存在未标注言语行为的句子')
     }
     return 问题
   }
@@ -94,7 +89,6 @@ export class 言语行为节点 extends 流水线节点<言语行为参数> {
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
     let 话语树 = ir.话语树
     let 目标句子 = this.收集话步句子(this.收集发声者话步(话语树, 发声者))
-    let 句子行为表 = new Map<句子节点, 言语行为>()
     if (目标句子.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(目标句子, 'S')
@@ -108,14 +102,16 @@ export class 言语行为节点 extends 流水线节点<言语行为参数> {
       `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(言语行为决策Schema))}`,
     ].join('\n')
 
-    await this.模型.调用JSON(
+    let 句子行为表 = await this.模型.调用JSON(
       '言语行为规划',
       '你是言语行为规划器（Austin & Searle）。为每句完整话语标注以言行事之力。',
       提示,
       言语行为决策Schema.transform((决策) => {
+        let 句子行为表 = new Map<句子节点, 言语行为>()
         for (let 项 of 决策.句子决策) {
           let 句子 = 编号表.编号到节点.get(项.句子编号)
-          if (句子 === undefined) throw new Error(`未知句子编号：${项.句子编号}`)
+          if (句子 === undefined)
+            throw new Error(描述无效引用('句子编号', 项.句子编号, '待处理的句子编号', 编号表.全部编号))
           句子行为表.set(句子, this.转换言语行为(项))
         }
         return 句子行为表

@@ -15,10 +15,13 @@ function 写入JSON(目录: string, 文件名: string, 数据: unknown): void {
   fs.writeFileSync(path.join(目录, 文件名), JSON.stringify(数据, null, 2), 'utf8')
 }
 
+function 转为安全文件名(文本: string): string {
+  return 文本.replace(/[\\/:*?"<>|]/g, '-')
+}
+
 function 对话文件名(对话: 模型对话记录): string {
   let 序号前缀 = String(对话.序号).padStart(3, '0')
-  let 安全阶段 = 对话.阶段.replace(/[\\/:*?"<>|]/g, '-')
-  return `${序号前缀}-${安全阶段}.md`
+  return `${序号前缀}-${转为安全文件名(对话.阶段)}.md`
 }
 
 function 格式化对话Markdown(对话: 模型对话记录): string {
@@ -44,10 +47,10 @@ function 格式化对话Markdown(对话: 模型对话记录): string {
   return [...头部, ...正文块].join('\n')
 }
 
-/** IR 写作流水线基准实现：把自然语言任务交给流水线规划执行，并经过成文后质检修复闭环。 */
+/** IR 写作流水线基准实现：把自然语言任务交给流水线规划执行，得到正文。 */
 export class IR写作实现 extends 主动实现 {
   public override readonly 名称: string = 'ir-planned-pipeline'
-  public override readonly 说明: string = '由模型从自然语言任务规划流水线节点，按图执行并经成文后质检修复闭环输出正文。'
+  public override readonly 说明: string = '由模型从自然语言任务规划流水线节点，按图执行后输出正文。'
   public override readonly 配置: IR写作基准配置
   private readonly 原始配置: IR写作基准配置
 
@@ -61,14 +64,20 @@ export class IR写作实现 extends 主动实现 {
     let 运行器 = new 写作运行器(this.原始配置.模型, this.原始配置.选项)
     let 输出目录 = 输入.记录目录 !== undefined && 输入.记录目录.trim() !== '' ? path.resolve(输入.记录目录) : null
     let 对话目录 = 输出目录 !== null ? path.join(输出目录, 'conversations') : null
-    if (输出目录 !== null && 对话目录 !== null) {
+    let 节点目录 = 输出目录 !== null ? path.join(输出目录, 'nodes') : null
+    if (对话目录 !== null && 节点目录 !== null) {
       fs.mkdirSync(对话目录, { recursive: true })
+      fs.mkdirSync(节点目录, { recursive: true })
     }
 
     let 落盘快照 = (快照: 写作进度快照): void => {
-      if (输出目录 === null || 对话目录 === null) return
+      if (输出目录 === null || 对话目录 === null || 节点目录 === null) return
       if (快照.最新对话 !== undefined) {
         fs.writeFileSync(path.join(对话目录, 对话文件名(快照.最新对话)), 格式化对话Markdown(快照.最新对话), 'utf8')
+      }
+      if (快照.最新节点 !== undefined) {
+        let { 序号, 名称 } = 快照.最新节点
+        写入JSON(节点目录, `${String(序号).padStart(3, '0')}-${转为安全文件名(名称)}.json`, 快照.最新节点)
       }
       写入JSON(输出目录, 'execution-meta.json', {
         状态: 快照.状态,
@@ -76,7 +85,6 @@ export class IR写作实现 extends 主动实现 {
         模型: this.原始配置.模型.model,
         写作任务: 输入.写作任务,
         总耗时毫秒: 快照.总耗时毫秒,
-        质检修复次数: 快照.质检修复次数,
         ...(快照.错误信息 === undefined ? {} : { 错误信息: 快照.错误信息 }),
         对话索引: 快照.对话列表.map((对话) => ({
           序号: 对话.序号,

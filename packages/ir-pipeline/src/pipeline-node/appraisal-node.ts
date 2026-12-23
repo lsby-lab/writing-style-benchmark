@@ -15,7 +15,7 @@ import {
   type 节点说明书,
   type 节点输入,
 } from '../model/pipeline/pipeline-node.js'
-import { 建立编号表 } from '../tools/tools.js'
+import { 建立编号表, 描述无效引用 } from '../tools/tools.js'
 
 export let 评价参数Schema = z
   .object({
@@ -115,11 +115,6 @@ export class 评价策略节点 extends 流水线节点<评价参数> {
     let 话语树 = ir.话语树
     let 目标句子 = this.收集话步句子(this.收集发声者话步(话语树, 发声者))
     let 目标小句 = this.收集句子小句(目标句子)
-    let 句子介入表 = new Map<句子节点, 评价介入>()
-    let 小句评价表 = new Map<
-      小句节点,
-      Readonly<{ 谓词评价: 态度评价 | null; 论元评价表: ReadonlyMap<string, 态度评价> }>
-    >()
     if (目标句子.length === 0) return { 形态: '中间表示', ir }
 
     let 句子编号表 = 建立编号表(目标句子, 'S')
@@ -142,19 +137,26 @@ export class 评价策略节点 extends 流水线节点<评价参数> {
       `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(评价决策Schema))}`,
     ].join('\n')
 
-    await this.模型.调用JSON(
+    let { 句子介入表, 小句评价表 } = await this.模型.调用JSON(
       '评价策略规划',
       '你是评价与级差规划器（Martin & White）。为整句话定介入姿态，为小句定态度评价。',
       提示,
       评价决策Schema.transform((决策) => {
+        let 句子介入表 = new Map<句子节点, 评价介入>()
+        let 小句评价表 = new Map<
+          小句节点,
+          Readonly<{ 谓词评价: 态度评价 | null; 论元评价表: ReadonlyMap<string, 态度评价> }>
+        >()
         for (let 项 of 决策.句子介入决策) {
           let 句子 = 句子编号表.编号到节点.get(项.句子编号)
-          if (句子 === undefined) throw new Error(`未知句子编号：${项.句子编号}`)
+          if (句子 === undefined)
+            throw new Error(描述无效引用('句子编号', 项.句子编号, '待处理的句子编号', 句子编号表.全部编号))
           句子介入表.set(句子, 项.介入方式)
         }
         for (let 项 of 决策.小句态度决策) {
           let 小句 = 小句编号表.编号到节点.get(项.小句编号)
-          if (小句 === undefined) throw new Error(`未知小句编号：${项.小句编号}`)
+          if (小句 === undefined)
+            throw new Error(描述无效引用('小句编号', 项.小句编号, '待处理的小句编号', 小句编号表.全部编号))
           let 论元评价表 = new Map<string, 态度评价>()
           for (let 论元项 of 项.论元评价列表) {
             论元评价表.set(论元项.实体名称, { ...论元项.评价 })

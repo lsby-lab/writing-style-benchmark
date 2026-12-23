@@ -1,6 +1,6 @@
 {
   "name": "@lsby/writing-style-benchmark-ir-pipeline",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "以自然语言布置任务、由模型规划语言学理论流水线再执行成文的受控写作引擎",
   "repository": {
     "type": "git",
@@ -12,14 +12,7 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./mcp": {
-      "types": "./dist/model/mcp/writing-mcp.d.ts",
-      "import": "./dist/model/mcp/writing-mcp.js"
     }
-  },
-  "bin": {
-    "ir-pipeline-mcp": "./dist/model/mcp/writing-mcp.js"
   },
   "files": [
     "dist",
@@ -39,7 +32,6 @@
   },
   "dependencies": {
     "@lsby/ai-call": "^0.2.2",
-    "@modelcontextprotocol/server": "2.4.0",
     "openai": "^5.23.2",
     "zod": "^4.1.0"
   },
@@ -47,7 +39,6 @@
     "@ianvs/prettier-plugin-sort-imports": "^4.7.0",
     "@lsby/eslint-config": "^0.5.8",
     "@lsby/eslint-plugin": "^0.2.2",
-    "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "^24.0.0",
     "eslint": "^9.39.2",
     "eslint-plugin-jsdoc": "^62.0.0",

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { 更新话语树, 遍历话语树, type 场景节点 } from '../model/ir/ir.js'
+import { 更新话语树, 获得参与者关系键, 遍历话语树, type 场景节点 } from '../model/ir/ir.js'
 import { 流水线节点, type 节点产出, type 节点说明书, type 节点输入 } from '../model/pipeline/pipeline-node.js'
 
 export let 语域参数Schema = z
@@ -50,19 +50,14 @@ export class 语域节点 extends 流水线节点<语域参数> {
 
     let 关系项 = { 说话方, 听话方, 权力差: this.参数.权力差, 社交距离: this.参数.社交距离 }
     let 新话语树 = 更新话语树(ir.话语树, {
-      场景: (场景) => {
-        let 已有 = 场景.语域
-        let 参与者关系 =
-          已有 === undefined
-            ? [关系项]
-            : [
-                ...已有.参与者关系.filter(
-                  (项) => !(项.说话方.名称 === 说话方.名称 && (项.听话方?.名称 ?? null) === (听话方?.名称 ?? null)),
-                ),
-                关系项,
-              ]
-        return { ...场景, 语域: { 语场话题: 世界.核心话题, 语式媒介: this.参数.语式媒介, 参与者关系 } }
-      },
+      场景: (场景) => ({
+        ...场景,
+        语域: {
+          语场话题: 世界.核心话题,
+          语式媒介: this.参数.语式媒介,
+          参与者关系: { ...场景.语域?.参与者关系, [获得参与者关系键(说话方, 听话方)]: 关系项 },
+        },
+      }),
     })
 
     return Promise.resolve({ 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } })

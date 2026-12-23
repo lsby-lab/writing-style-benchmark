@@ -1,10 +1,22 @@
 import type { 写作IR } from '../ir/ir.js'
 import { 合并并裁决JSON, 深拷贝, type 冲突裁决器 } from '../ir/json-merge.js'
-import type { 流水线节点, 节点产出, 节点输入 } from './pipeline-node.js'
+import { 合成自然语言, type 流水线节点, type 节点产出, type 节点输入 } from './pipeline-node.js'
 
 export type 流水线边 = Readonly<{ 从: string; 到: string }>
 
 export type 流水线节点条目 = Readonly<{ 名称: string; 节点: 流水线节点<unknown> }>
+
+/** 一个节点成功完成时的记录；产出是该节点自己的结果，尚未与并行分支合并。 */
+export type 节点完成记录 = Readonly<{ 名称: string; 类型: string; 参数: unknown; 产出: 节点产出 }>
+
+/** 执行过程中的通知；每个节点先开始、后完成，失败时只有开始。 */
+export type 流水线执行回调 = Readonly<{
+  节点开始?: ((名称: string) => void) | undefined
+  节点完成?: ((记录: 节点完成记录) => void) | undefined
+}>
+
+/** 一次执行开始时手头有的东西：用户的话，以及可能有的现成稿件和中间表示。 */
+export type 流水线初始输入 = Readonly<{ 文本: string; 稿件?: string | undefined; ir?: 写作IR | undefined }>
 
 export type 流水线执行结果 = Readonly<{ 出口产出表: ReadonlyMap<string, 节点产出>; 最终IR: 写作IR | null }>
 
@@ -12,14 +24,16 @@ export type 流水线执行结果 = Readonly<{ 出口产出表: ReadonlyMap<stri
  * 流水线是由流水线节点和有向边组成的有向无环图。
  * 里面维护了节点集合、拓扑执行顺序以及构造期通过的图结构与动态行多态槽位契约；
  * 它自身不硬性限定起点与终点的端口形态，而是把业务级首尾约束交给外部检查阶段。
- * 可以通过它按拓扑依赖并发调度各节点，并返回全部出口产出与最终中间表示。
+ * 可以通过它按拓扑顺序逐个运行各节点，并返回全部出口产出与最终中间表示。
  */
 export class 流水线 {
   private readonly 节点表: ReadonlyMap<string, 流水线节点<unknown>>
   private readonly 父表: ReadonlyMap<string, ReadonlySet<string>>
   private readonly 子表: ReadonlyMap<string, ReadonlySet<string>>
-  private readonly 祖先表: ReadonlyMap<string, ReadonlySet<string>>
+  /** 各节点的中间表示中已经包含了哪些节点的产物；经由自然语言中转的上游不算在内。 */
+  private readonly 已含产物表: ReadonlyMap<string, ReadonlySet<string>>
   private readonly 拓扑序: readonly string[]
+  private readonly 边列表: readonly 流水线边[]
   private readonly 入口节点们: readonly string[]
   private readonly 出口节点们: readonly string[]
 
@@ -90,6 +104,7 @@ export class 流水线 {
 
     // 沿拓扑序检查动态行多态槽位（结合外部传入的已有槽位）
     let 祖先表 = new Map<string, Set<string>>()
+    let 已含产物表 = new Map<string, Set<string>>()
     let 节点槽位产出 = new Map<string, Set<string>>()
     for (let 名称 of 拓扑序) {
       let 祖先们 = new Set<string>()
@@ -106,14 +121,39 @@ export class 流水线 {
       let 节点 = 节点表.get(名称)
       if (节点 !== undefined) {
         let 书 = 节点.获得说明书()
+        let 已含产物 = new Set<string>()
         if (书.输入.形态 === '中间表示') {
+          for (let 父 of 父表.get(名称) ?? []) {
+            for (let 来源 of 已含产物表.get(父) ?? []) 已含产物.add(来源)
+          }
           let 缺失 = 书.输入.槽位.filter((槽) => 累计槽位.has(槽) === false)
           if (缺失.length > 0) {
             问题.push(`节点「${名称}」缺少前置槽位：${缺失.join('、')}`)
           }
         }
+        if (书.输入.形态 === '自然语言' && (父表.get(名称)?.size ?? 0) > 1) {
+          问题.push(`节点「${名称}」接收自然语言，最多只能有一个上游`)
+        }
+        if (书.输出.形态 === '中间表示') 已含产物.add(名称)
+        已含产物表.set(名称, 已含产物)
         let 本节点产出 = new Set(书.输出.形态 === '中间表示' ? 书.输出.槽位 : [])
         节点槽位产出.set(名称, 本节点产出)
+      }
+    }
+
+    // 改写结构的节点会使并行分支上同一部分的标注失去对应位置
+    for (let [序号, 名称甲] of 拓扑序.entries()) {
+      for (let 名称乙 of 拓扑序.slice(序号 + 1)) {
+        if (祖先表.get(名称乙)?.has(名称甲) === true) continue
+        let 节点甲 = 节点表.get(名称甲)
+        let 节点乙 = 节点表.get(名称乙)
+        if (节点甲 === undefined || 节点乙 === undefined) continue
+        if (节点甲.获得说明书().输出.形态 !== '中间表示' || 节点乙.获得说明书().输出.形态 !== '中间表示') continue
+        if (this.改写波及(节点甲, 节点乙) || this.改写波及(节点乙, 节点甲)) {
+          问题.push(
+            `「${名称甲}」与「${名称乙}」不能并行：其中有节点会改写话语树结构，另一个节点的改动会失去对应位置，请用边排出先后`,
+          )
+        }
       }
     }
 
@@ -124,7 +164,8 @@ export class 流水线 {
     this.节点表 = 节点表
     this.父表 = 父表
     this.子表 = 子表
-    this.祖先表 = 祖先表
+    this.已含产物表 = 已含产物表
+    this.边列表 = Object.freeze(边列表.map((边) => Object.freeze({ 从: 边.从, 到: 边.到 })))
     this.拓扑序 = Object.freeze(拓扑序)
     this.入口节点们 = Object.freeze([...节点表.keys()].filter((名称) => (父表.get(名称)?.size ?? 0) === 0))
     this.出口节点们 = Object.freeze([...节点表.keys()].filter((名称) => (子表.get(名称)?.size ?? 0) === 0))
@@ -132,6 +173,10 @@ export class 流水线 {
 
   public 获得拓扑序(): readonly string[] {
     return this.拓扑序
+  }
+
+  public 获得边列表(): readonly 流水线边[] {
+    return this.边列表
   }
 
   public 获得入口节点名列表(): readonly string[] {
@@ -149,93 +194,77 @@ export class 流水线 {
   }
 
   /**
-   * 按拓扑序并发执行全部节点；节点直接接收完整 IR 并返回修改后的完整 IR，
+   * 按拓扑序逐个执行全部节点；节点直接接收完整 IR 并返回修改后的完整 IR，
    * 多分支汇合时通过 JSON 三方合并自动合并无冲突改动，冲突时交由冲突裁决器处理。
    */
-  public async 执行(初始输入: 节点输入, 裁决器?: 冲突裁决器, 串行 = false): Promise<流水线执行结果> {
+  public async 执行(初始输入: 流水线初始输入, 裁决器?: 冲突裁决器, 回调?: 流水线执行回调): Promise<流水线执行结果> {
     let 产出表 = new Map<string, 节点产出>()
-    let 完成表 = new Map<string, Promise<void>>()
-    let 基础IR: 写作IR = 初始输入.形态 === '中间表示' ? 深拷贝(初始输入.ir) : { 任务摘要: 初始输入.文本, 发声者们: [] }
-
-    let 找公共基线IR = (节点列表: readonly string[]): 写作IR => {
-      if (节点列表.length === 0) return 基础IR
-      let 公共集合 = new Set<string>(this.祖先表.get(节点列表[0] as string) ?? [])
-      for (let i = 1; i < 节点列表.length; i++) {
-        let 当前祖先 = this.祖先表.get(节点列表[i] as string) ?? new Set<string>()
-        公共集合 = new Set([...公共集合].filter((x) => 当前祖先.has(x)))
-      }
-      for (let i = this.拓扑序.length - 1; i >= 0; i--) {
-        let 候选 = this.拓扑序[i]
-        if (候选 === undefined || !公共集合.has(候选)) continue
-        let 产物 = 产出表.get(候选)
-        if (产物?.形态 === '中间表示') return 产物.ir
-      }
-      return 基础IR
+    let 基础IR: 写作IR = {
+      ...(初始输入.ir === undefined ? { 发声者们: [] } : 深拷贝(初始输入.ir)),
+      任务摘要: 合成自然语言(初始输入),
     }
 
-    let 合并缓存 = new Map<string, Promise<写作IR>>()
-    let 合并分支IR列表 = async (来源节点们: readonly string[]): Promise<写作IR> => {
-      let ir来源们 = 来源节点们.filter((父) => 产出表.get(父)?.形态 === '中间表示')
-      if (ir来源们.length === 0) return 深拷贝(基础IR)
-      if (ir来源们.length === 1) {
-        let 产物 = 产出表.get(ir来源们[0] as string)
-        return 产物?.形态 === '中间表示' ? 深拷贝(产物.ir) : 深拷贝(基础IR)
-      }
-      let 缓存键 = [...ir来源们].sort().join('\u0000')
-      let 已有 = 合并缓存.get(缓存键)
-      if (已有 !== undefined) return 深拷贝(await 已有)
+    let 获得已含产物 = (名称: string): ReadonlySet<string> => this.已含产物表.get(名称) ?? new Set<string>()
 
-      let 合并任务 = (async (): Promise<写作IR> => {
-        let 基线 = 找公共基线IR(ir来源们)
-        let 首个产物 = 产出表.get(ir来源们[0] as string)
-        let 累计: 写作IR = 首个产物?.形态 === '中间表示' ? 深拷贝(首个产物.ir) : 深拷贝(基础IR)
-        for (let i = 1; i < ir来源们.length; i++) {
-          let 下一产物 = 产出表.get(ir来源们[i] as string)
-          if (下一产物?.形态 !== '中间表示') continue
-          累计 = (await 合并并裁决JSON(基线, 累计, 下一产物.ir, 裁决器)) as 写作IR
+    let 合并缓存 = new Map<string, Promise<写作IR>>()
+    /**
+     * 汇合若干节点产出的中间表示。已被其他来源包含的来源不参与合并；
+     * 每次合并的基线是双方共同包含的产物，可能本身也需要汇合得到。
+     * 同一组来源只合并一次，使冲突裁决的结果在各个下游保持一致。
+     */
+    let 合并分支IR列表 = async (来源节点们: readonly string[]): Promise<写作IR> => {
+      let 来源们 = this.拓扑序.filter(
+        (名称) =>
+          来源节点们.includes(名称) &&
+          产出表.get(名称)?.形态 === '中间表示' &&
+          来源节点们.some((其他) => 其他 !== 名称 && 获得已含产物(其他).has(名称)) === false,
+      )
+      let 缓存键 = 来源们.join('\u0000')
+      let 任务 = 合并缓存.get(缓存键)
+      if (任务 === undefined) {
+        任务 = 依次合并(来源们)
+        合并缓存.set(缓存键, 任务)
+      }
+      return 深拷贝(await 任务)
+    }
+
+    let 依次合并 = async (来源们: readonly string[]): Promise<写作IR> => {
+      let 累计 = 基础IR
+      let 累计已含 = new Set<string>()
+      for (let [序号, 名称] of 来源们.entries()) {
+        let 产物 = 产出表.get(名称)
+        if (产物?.形态 !== '中间表示') throw new Error(`节点「${名称}」没有产出中间表示，无法汇合`)
+        let 本次已含 = 获得已含产物(名称)
+        if (序号 === 0) {
+          累计 = 产物.ir
+        } else {
+          let 基线 = await 合并分支IR列表([...累计已含].filter((来源) => 本次已含.has(来源)))
+          累计 = (await 合并并裁决JSON(基线, 累计, 产物.ir, 裁决器)) as 写作IR
         }
-        return 累计
-      })()
-      合并缓存.set(缓存键, 合并任务)
-      return 深拷贝(await 合并任务)
+        for (let 来源 of 本次已含) 累计已含.add(来源)
+      }
+      return 累计
     }
 
     let 构造节点输入 = async (名称: string): Promise<节点输入> => {
       let 节点 = this.获得节点(名称)
       if (节点.获得说明书().输入.形态 === '自然语言') {
-        if (this.入口节点们.includes(名称) && 初始输入.形态 === '自然语言') {
-          return 初始输入
-        }
-        let 上游文本 = [...(this.父表.get(名称) ?? [])]
+        let 上游稿件 = [...(this.父表.get(名称) ?? [])]
           .map((父) => 产出表.get(父))
           .find((产物): 产物 is Extract<节点产出, { 形态: '自然语言' }> => 产物?.形态 === '自然语言')?.文本
-        return { 形态: '自然语言', 文本: 上游文本 ?? (初始输入.形态 === '自然语言' ? 初始输入.文本 : '') }
+        return { 形态: '自然语言', 文本: 初始输入.文本, 稿件: 上游稿件 ?? 初始输入.稿件 }
       }
 
       let 父节点们 = [...(this.父表.get(名称) ?? [])]
       return { 形态: '中间表示', ir: await 合并分支IR列表(父节点们) }
     }
 
-    let 启动 = (名称: string): Promise<void> => {
-      let 已有 = 完成表.get(名称)
-      if (已有 !== undefined) return 已有
-      let 任务 = (async (): Promise<void> => {
-        await Promise.all([...(this.父表.get(名称) ?? [])].map((父) => 启动(父)))
-        let 节点 = this.获得节点(名称)
-        let 输入 = await 构造节点输入(名称)
-        let 产出 = await 节点.运行(输入)
-        产出表.set(名称, 产出)
-      })()
-      完成表.set(名称, 任务)
-      return 任务
-    }
-
-    if (串行) {
-      for (let 名称 of this.拓扑序) {
-        await 启动(名称)
-      }
-    } else {
-      await Promise.all(this.拓扑序.map((名称) => 启动(名称)))
+    for (let 名称 of this.拓扑序) {
+      let 节点 = this.获得节点(名称)
+      回调?.节点开始?.(名称)
+      let 产出 = await 节点.运行(await 构造节点输入(名称))
+      产出表.set(名称, 产出)
+      回调?.节点完成?.({ 名称, 类型: 节点.获得说明书().标识, 参数: 节点.获得参数(), 产出 })
     }
 
     let 末端IR节点们: string[] = []
@@ -247,11 +276,7 @@ export class 流水线 {
       if (!有IR后继) 末端IR节点们.push(名称)
     }
     let 最终IR =
-      末端IR节点们.length > 0
-        ? await 合并分支IR列表(末端IR节点们)
-        : 初始输入.形态 === '中间表示'
-          ? 深拷贝(基础IR)
-          : null
+      末端IR节点们.length > 0 ? await 合并分支IR列表(末端IR节点们) : 初始输入.ir === undefined ? null : 深拷贝(基础IR)
 
     let 出口产出表 = new Map<string, 节点产出>()
     for (let 出口 of this.出口节点们) {
@@ -260,5 +285,12 @@ export class 流水线 {
     }
 
     return { 出口产出表, 最终IR }
+  }
+
+  /** 改写方是否会改变受影响方所处理的那部分话语树。 */
+  private 改写波及(改写方: 流水线节点<unknown>, 受影响方: 流水线节点<unknown>): boolean {
+    if (改写方.获得说明书().改写结构 !== true) return false
+    let 发声者 = 改写方.获得作用发声者()
+    return 发声者 === null || 发声者 === 受影响方.获得作用发声者()
   }
 }

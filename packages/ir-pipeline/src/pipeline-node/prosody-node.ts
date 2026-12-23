@@ -7,7 +7,7 @@ import {
   type 节点说明书,
   type 节点输入,
 } from '../model/pipeline/pipeline-node.js'
-import { 建立编号表 } from '../tools/tools.js'
+import { 建立编号表, 描述无效引用 } from '../tools/tools.js'
 
 export let 韵律参数Schema = z
   .object({
@@ -102,7 +102,6 @@ export class 韵律封装节点 extends 流水线节点<韵律参数> {
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
     let 话语树 = ir.话语树
     let 目标句子 = this.收集话步句子(this.收集发声者话步(话语树, 发声者))
-    let 句子韵律表 = new Map<句子节点, 韵律封装>()
     if (目标句子.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(目标句子, 'S')
@@ -117,14 +116,16 @@ export class 韵律封装节点 extends 流水线节点<韵律参数> {
       `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(韵律决策Schema))}`,
     ].join('\n')
 
-    await this.模型.调用JSON(
+    let 句子韵律表 = await this.模型.调用JSON(
       '韵律封装规划',
       '你是汉语韵律句法规划器（Chafe & 冯胜利）。为每句完整话语决定语调单位、音步与标点。',
       提示,
       韵律决策Schema.transform((决策) => {
+        let 句子韵律表 = new Map<句子节点, 韵律封装>()
         for (let 项 of 决策.句子决策) {
           let 句子 = 编号表.编号到节点.get(项.句子编号)
-          if (句子 === undefined) throw new Error(`未知句子编号：${项.句子编号}`)
+          if (句子 === undefined)
+            throw new Error(描述无效引用('句子编号', 项.句子编号, '待处理的句子编号', 编号表.全部编号))
           句子韵律表.set(
             句子,
             Object.freeze({

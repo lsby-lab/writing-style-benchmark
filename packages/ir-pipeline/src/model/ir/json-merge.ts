@@ -31,6 +31,13 @@ export function 路径转文本(路径: readonly JSON路径段[]): string {
   return 文本 === '' ? '$' : 文本
 }
 
+/** 判别联合用来区分变体的字段；取值不同的两个对象是不同种类的数据，字段之间没有对应关系。 */
+let 判别字段列表 = ['类型', '类别', '行为'] as const
+
+function 属于同一变体(对象列表: readonly Record<string, unknown>[]): boolean {
+  return 判别字段列表.every((字段) => 对象列表.every((对象) => 对象[字段] === 对象列表[0]?.[字段]))
+}
+
 /** 递归比较两个纯 JSON 值是否结构等价。 */
 export function 深度相等(甲: unknown, 乙: unknown): boolean {
   if (Object.is(甲, 乙)) return true
@@ -62,6 +69,7 @@ export function 深拷贝<T>(值: T): T {
 /**
  * 对三份纯 JSON 数据执行结构化三方合并（Three-way Merge）。
  * 仅当甲、乙对同一位置做出不同修改时产生冲突记录；未冲突部分自动合并。
+ * 双方各自新建了同一位置的对象时按字段合并；判别字段不一致的对象整体视为一处冲突。
  */
 export function 三方合并JSON(
   基线: unknown,
@@ -86,12 +94,18 @@ export function 三方合并JSON(
     }
   }
 
-  if (是普通对象(基线) && 是普通对象(甲) && 是普通对象(乙)) {
-    let 键集合 = new Set<string>([...Object.keys(基线), ...Object.keys(甲), ...Object.keys(乙)])
+  let 对象基线 = 基线 === undefined ? {} : 基线
+  if (
+    是普通对象(对象基线) &&
+    是普通对象(甲) &&
+    是普通对象(乙) &&
+    属于同一变体(基线 === undefined ? [甲, 乙] : [对象基线, 甲, 乙])
+  ) {
+    let 键集合 = new Set<string>([...Object.keys(对象基线), ...Object.keys(甲), ...Object.keys(乙)])
     let 结果对象: Record<string, unknown> = {}
     let 冲突列表: 合并冲突[] = []
     for (let 键 of 键集合) {
-      let b值 = 基线[键]
+      let b值 = 对象基线[键]
       let a值 = 甲[键]
       let c值 = 乙[键]
       if (a值 === undefined && c值 === undefined && b值 === undefined) continue

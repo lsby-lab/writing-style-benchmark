@@ -5,6 +5,7 @@ import {
   type 互动话步节点,
   type 写作IR,
   type 发声者,
+  type 发声者类别,
   type 句子节点,
   type 小句节点,
   type 话语节点,
@@ -27,9 +28,17 @@ export type 节点数据形态 = '自然语言' | '中间表示'
 
 export type 节点端口声明 = Readonly<{ 形态: '自然语言' }> | Readonly<{ 形态: '中间表示'; 槽位: readonly string[] }>
 
-export type 节点输入 = Readonly<{ 形态: '自然语言'; 文本: string }> | Readonly<{ 形态: '中间表示'; ir: 写作IR }>
+/** 自然语言输入；文本是用户的话，稿件是单独给出的现成文字，没有时稿件可能就写在用户的话里。 */
+export type 自然语言输入 = Readonly<{ 形态: '自然语言'; 文本: string; 稿件?: string | undefined }>
+
+export type 节点输入 = 自然语言输入 | Readonly<{ 形态: '中间表示'; ir: 写作IR }>
 
 export type 节点产出 = Readonly<{ 形态: '自然语言'; 文本: string }> | Readonly<{ 形态: '中间表示'; ir: 写作IR }>
+
+/** 把现成稿件与用户的话拼成一份供模型阅读的文字。 */
+export function 合成自然语言(输入: Readonly<{ 文本: string; 稿件?: string | undefined }>): string {
+  return 输入.稿件 === undefined ? 输入.文本 : `## 现有稿件\n${输入.稿件}\n\n## 用户的话\n${输入.文本}`
+}
 
 /**
  * 流水线节点说明书描述一个节点的功能定位、适用情形以及输入输出端口契约。
@@ -41,6 +50,10 @@ export type 节点说明书 = Readonly<{
   适用情形: string
   输入: 节点端口声明
   输出: 节点端口声明
+  /** 是否增删或包裹话语树中的节点；这类节点不能与改动同一部分的节点并行。 */
+  改写结构?: boolean | undefined
+  /** 参数「发声者名称」只能填这些类别的发声者；不填表示不限。 */
+  适用发声者类别?: readonly 发声者类别[] | undefined
 }>
 
 /**
@@ -63,6 +76,13 @@ export abstract class 流水线节点<参数 = unknown> {
 
   public 获得参数(): 参数 {
     return this.参数
+  }
+
+  /** 参数中带有「发声者名称」的节点只处理这一方的话；其余节点作用于全文，返回 null。 */
+  public 获得作用发声者(): string | null {
+    let 参数: unknown = this.参数
+    if (typeof 参数 !== 'object' || 参数 === null || !('发声者名称' in 参数)) return null
+    return typeof 参数.发声者名称 === 'string' ? 参数.发声者名称 : null
   }
 
   /** 按“实现 -> 检查 -> 有限次局部修复”的自治闭环运行本节点。 */
@@ -112,7 +132,7 @@ export abstract class 流水线节点<参数 = unknown> {
     if (输入.形态 !== '自然语言') {
       throw new Error(`节点「${this.说明书.标识}」期望自然语言输入`)
     }
-    return 输入.文本
+    return 合成自然语言(输入)
   }
 
   protected 要求中间表示(输入: 节点输入): 写作IR {

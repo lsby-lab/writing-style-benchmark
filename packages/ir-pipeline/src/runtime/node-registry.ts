@@ -2,9 +2,11 @@ import { z } from 'zod'
 import type { 模型调用器, 流水线节点, 节点说明书 } from '../model/pipeline/pipeline-node.js'
 import { 评价参数Schema, 评价策略节点 } from '../pipeline-node/appraisal-node.js'
 import { 内容构建参数Schema, 内容构建节点 } from '../pipeline-node/content-node.js'
+import { 直接行文参数Schema, 直接行文节点 } from '../pipeline-node/direct-writing-node.js'
 import { 信息结构参数Schema, 信息结构节点 } from '../pipeline-node/information-structure-node.js'
 import { 信息裁剪参数Schema, 信息裁剪节点 } from '../pipeline-node/information-trimming-node.js'
 import { 词汇映射参数Schema, 词汇映射节点 } from '../pipeline-node/lexical-mapping-node.js'
+import { 局部替换参数Schema, 局部替换节点 } from '../pipeline-node/local-replacement-node.js'
 import { 叙事大纲参数Schema, 叙事大纲节点 } from '../pipeline-node/narrative-outline-node.js'
 import { 礼貌策略参数Schema, 礼貌策略节点 } from '../pipeline-node/politeness-node.js'
 import { 韵律参数Schema, 韵律封装节点 } from '../pipeline-node/prosody-node.js'
@@ -48,7 +50,7 @@ export class 节点注册表 {
   public constructor() {
     let 项列表: 节点登记项[] = [
       登记(内容构建参数Schema, (模型, 参数) => new 内容构建节点(模型, 参数), {
-        约定发声者列表: ['叙述者'],
+        约定发声者列表: [{ 名称: '叙述者', 类别: '叙述者' }],
         事件颗粒度: '均衡叙事',
         闲笔数量区间: null,
         转写去修辞: false,
@@ -59,7 +61,6 @@ export class 节点注册表 {
         开场方式: '直入进展',
         评议方式: '不作评议',
       }),
-      登记(话步规划参数Schema, (模型, 参数) => new 话步规划节点(模型, 参数), { 互动组织方式: '自然混合' }),
       登记(话步规划参数Schema, (模型, 参数) => new 话步规划节点(模型, 参数), { 互动组织方式: '自然混合' }),
       登记(语域参数Schema, (_模型, 参数) => new 语域节点(参数), {
         说话方名称: '叙述者',
@@ -93,7 +94,6 @@ export class 节点注册表 {
         发声者名称: '叙述者',
         语力偏好: '陈述为主',
         情绪波动幅度: '克制平稳',
-        允许行为列表: ['断言'],
       }),
       登记(礼貌策略参数Schema, (模型, 参数) => new 礼貌策略节点(模型, 参数), {
         发声者名称: '叙述者',
@@ -125,8 +125,11 @@ export class 节点注册表 {
       }),
       登记(成文渲染参数Schema, (模型, 参数) => new 成文渲染节点(模型, 参数), {
         输出标题: true,
-        人物台词标注: '不标注名称',
+        成品格式: '散文，自然分段',
+        参照现有稿件: false,
       }),
+      登记(局部替换参数Schema, (模型, 参数) => new 局部替换节点(模型, 参数), {}),
+      登记(直接行文参数Schema, (模型, 参数) => new 直接行文节点(模型, 参数), {}),
     ]
     this.表 = new Map(项列表.map((项) => [项.标识, 项]))
   }
@@ -154,6 +157,10 @@ export class 节点注册表 {
           `- 适用情形：${书.适用情形}`,
           `- 输入：${输入}`,
           `- 输出：${输出}`,
+          ...(书.改写结构 === true ? ['- 改写结构：是'] : []),
+          ...(书.适用发声者类别 === undefined
+            ? []
+            : [`- 「发声者名称」只能填这些类别的发声者：${书.适用发声者类别.join('、')}`]),
           `- 参数协议：${JSON.stringify(z.toJSONSchema(项.参数Schema))}`,
         ].join('\n')
       })

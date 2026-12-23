@@ -7,7 +7,7 @@ import {
   type 节点说明书,
   type 节点输入,
 } from '../model/pipeline/pipeline-node.js'
-import { 建立编号表 } from '../tools/tools.js'
+import { 建立编号表, 描述无效引用 } from '../tools/tools.js'
 
 let 卫星类型Schema = z.enum(['详述细化', '心理推演', '背景补全', '现场环境', '让步考量'])
 
@@ -37,6 +37,7 @@ export class 修辞扩展节点 extends 流水线节点<修辞扩展参数> {
     适用情形: '发声者说话铺展或目标篇幅充裕，需要在主干外展开辅助话语',
     输入: { 形态: '中间表示', 槽位: ['发声者们', '话语树'] },
     输出: { 形态: '中间表示', 槽位: ['修辞包裹'] },
+    改写结构: true,
   }
   public override readonly 最多修复次数 = 2
   private readonly 模型: 模型调用器
@@ -79,9 +80,9 @@ export class 修辞扩展节点 extends 流水线节点<修辞扩展参数> {
     let ir = this.要求中间表示(输入)
     if (ir.话语树 === undefined) throw new Error('修辞扩展节点缺少话语树')
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
+    let 由本人说出 = 发声者.类别 === '人物'
     let 话语树 = ir.话语树
     let 目标句子 = this.收集话步句子(this.收集发声者话步(话语树, 发声者)).filter((句子) => 句子.小句列表.length > 0)
-    let 修辞包裹表 = new Map<句子节点, 修辞复合节点>()
     if (目标句子.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(目标句子, 'S')
@@ -108,18 +109,25 @@ export class 修辞扩展节点 extends 流水线节点<修辞扩展参数> {
       `修辞扩展参数：${JSON.stringify(this.参数)}`,
       `待扩展句子：${JSON.stringify(目标句子.map((句子) => ({ 句子编号: 编号表.取编号(句子), 内容摘要: this.描述句子摘要(句子) })))}`,
       `请为需要展开的句子编号（${编号表.全部编号.join('、')}）安排卫星列表，不需要展开填 []。`,
+      ...(由本人说出
+        ? [
+            '发声者是人物，卫星也是此人接着说出口的话：扩展方向写此人会说什么，不写其心里想什么，也不写旁人对其动作、神态与处境的解说。',
+          ]
+        : []),
       ...(修复意见.length === 0 ? [] : [`上次存在问题，请修正：${修复意见.join('；')}`]),
       `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(决策Schema))}`,
     ].join('\n')
 
-    await this.模型.调用JSON(
+    let 修辞包裹表 = await this.模型.调用JSON(
       '修辞扩展规划',
       '你是修辞结构规划器（RST）。为核心句子安排依附卫星。',
       提示,
       决策Schema.transform((决策) => {
+        let 修辞包裹表 = new Map<句子节点, 修辞复合节点>()
         for (let 项 of 决策.句子决策) {
           let 句子 = 编号表.编号到节点.get(项.句子编号)
-          if (句子 === undefined) throw new Error(`未知句子编号：${项.句子编号}`)
+          if (句子 === undefined)
+            throw new Error(描述无效引用('句子编号', 项.句子编号, '待处理的句子编号', 编号表.全部编号))
           if (项.卫星列表.length === 0) continue
           修辞包裹表.set(
             句子,
@@ -132,7 +140,7 @@ export class 修辞扩展节点 extends 流水线节点<修辞扩展参数> {
                     关系: 卫星.关系,
                     节点: Object.freeze({
                       类型: '句子' as const,
-                      附带文本: `[${卫星.关系}] ${卫星.扩展方向}`,
+                      附带文本: `[${卫星.关系}${由本人说出 ? '，由本人说出口' : ''}] ${卫星.扩展方向}`,
                       小句列表: Object.freeze([]),
                     }),
                   }),

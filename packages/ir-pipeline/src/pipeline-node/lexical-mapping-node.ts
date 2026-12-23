@@ -7,7 +7,7 @@ import {
   type 节点说明书,
   type 节点输入,
 } from '../model/pipeline/pipeline-node.js'
-import { 建立编号表 } from '../tools/tools.js'
+import { 建立编号表, 描述无效引用 } from '../tools/tools.js'
 
 export let 词汇映射参数Schema = z
   .object({
@@ -79,7 +79,6 @@ export class 词汇映射节点 extends 流水线节点<词汇映射参数> {
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
     let 话语树 = ir.话语树
     let 目标小句 = this.收集句子小句(this.收集话步句子(this.收集发声者话步(话语树, 发声者)))
-    let 小句词汇表 = new Map<小句节点, Readonly<{ 谓词目标词: string | null; 论元词表: ReadonlyMap<string, string> }>>()
     if (目标小句.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(目标小句, 'C')
@@ -100,14 +99,19 @@ export class 词汇映射节点 extends 流水线节点<词汇映射参数> {
       `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(词汇映射决策Schema))}`,
     ].join('\n')
 
-    await this.模型.调用JSON(
+    let 小句词汇表 = await this.模型.调用JSON(
       '词汇映射规划',
       '你是词汇映射规划器。按语域、口吻与评价为小句谓词与实体选择中文词项。',
       提示,
       词汇映射决策Schema.transform((决策) => {
+        let 小句词汇表 = new Map<
+          小句节点,
+          Readonly<{ 谓词目标词: string | null; 论元词表: ReadonlyMap<string, string> }>
+        >()
         for (let 项 of 决策.小句决策) {
           let 小句 = 编号表.编号到节点.get(项.小句编号)
-          if (小句 === undefined) throw new Error(`未知小句编号：${项.小句编号}`)
+          if (小句 === undefined)
+            throw new Error(描述无效引用('小句编号', 项.小句编号, '待处理的小句编号', 编号表.全部编号))
           let 论元词表 = new Map<string, string>()
           for (let 替换 of 项.实体词替换) {
             论元词表.set(替换.原概念, 替换.目标词)

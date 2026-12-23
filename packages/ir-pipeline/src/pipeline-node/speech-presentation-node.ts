@@ -7,7 +7,7 @@ import {
   type 节点说明书,
   type 节点输入,
 } from '../model/pipeline/pipeline-node.js'
-import { 建立编号表 } from '../tools/tools.js'
+import { 建立编号表, 描述无效引用 } from '../tools/tools.js'
 
 let 呈现方式Schema = z.enum([
   '叙述者概述',
@@ -48,6 +48,7 @@ export class 言语呈现节点 extends 流水线节点<言语呈现参数> {
     适用情形: '文本既有叙述者又有人物开口说话',
     输入: { 形态: '中间表示', 槽位: ['发声者们', '话语树'] },
     输出: { 形态: '中间表示', 槽位: ['话步呈现'] },
+    适用发声者类别: ['人物'],
   }
   public override readonly 最多修复次数 = 2
   private readonly 模型: 模型调用器
@@ -81,14 +82,13 @@ export class 言语呈现节点 extends 流水线节点<言语呈现参数> {
 
     let 话语树 = ir.话语树
     let 目标话步 = this.收集发声者话步(话语树, 发声者)
-    let 话步呈现表 = new Map<互动话步节点, 言语呈现方式>()
     if (目标话步.length === 0) return { 形态: '中间表示', ir }
 
     let 有叙述者 = ir.发声者们.some((者) => 者.类别 === '叙述者')
     if (有叙述者 === false) {
-      for (let 话步 of 目标话步) 话步呈现表.set(话步, '自由直接引语')
+      let 目标话步集 = new Set(目标话步)
       let 新话语树 = 更新话语树(话语树, {
-        互动话步: (话步, 原节点) => ({ ...话步, 言语呈现: 话步呈现表.get(原节点) ?? 话步.言语呈现 }),
+        互动话步: (话步, 原节点) => ({ ...话步, 言语呈现: 目标话步集.has(原节点) ? '自由直接引语' : 话步.言语呈现 }),
       })
       return { 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } }
     }
@@ -110,14 +110,16 @@ export class 言语呈现节点 extends 流水线节点<言语呈现参数> {
       `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(言语呈现决策Schema))}`,
     ].join('\n')
 
-    await this.模型.调用JSON(
+    let 话步呈现表 = await this.模型.调用JSON(
       '言语呈现规划',
       '你是言语与思想呈现规划器（Leech & Short）。为人物话步选择叙述者介入尺度。',
       提示,
       言语呈现决策Schema.transform((决策) => {
+        let 话步呈现表 = new Map<互动话步节点, 言语呈现方式>()
         for (let 项 of 决策.话步决策) {
           let 话步 = 编号表.编号到节点.get(项.话步编号)
-          if (话步 === undefined) throw new Error(`未知话步编号：${项.话步编号}`)
+          if (话步 === undefined)
+            throw new Error(描述无效引用('话步编号', 项.话步编号, '待处理的话步编号', 编号表.全部编号))
           话步呈现表.set(话步, 项.呈现方式)
         }
         return 话步呈现表

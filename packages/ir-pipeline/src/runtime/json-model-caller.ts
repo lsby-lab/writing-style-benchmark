@@ -102,7 +102,8 @@ export class JSON模型调用器 implements 模型调用器 {
   ): Promise<T> {
     if (this.共享会话 !== undefined) {
       let 合并提示 = [`【当前步骤：${阶段}】`, `角色要求：${系统提示}`, '', 用户提示].join('\n')
-      return this.共享会话.提问JSON(合并提示, schema, 选项, 阶段)
+      let 本方选项 = { 温度: 选项?.温度 ?? this.默认温度, 最多轮次: 选项?.最多轮次 ?? this.默认最多轮次 }
+      return this.共享会话.提问JSON(合并提示, schema, 本方选项, 阶段)
     }
     let 会话 = this.创建会话(阶段, 系统提示)
     return 会话.提问JSON(用户提示, schema, 选项)
@@ -154,6 +155,7 @@ export class JSON模型调用器 implements 模型调用器 {
       let 用户内容 = `${用户提示}\nJSON 协议只说明字段和可选值，不要在回答中复述协议本身。`
       let 提问时间 = new Date().toISOString()
       消息列表.push({ role: 'user', content: 用户内容 })
+      let 纠错起点 = 消息列表.length
       聊天记录.push({
         角色: 'user',
         内容: 用户内容,
@@ -208,6 +210,8 @@ export class JSON模型调用器 implements 模型调用器 {
           let 提取对象 = 从文本提取结果(结果.完整文本, z.unknown())
           if (提取对象 === null) throw new Error('回复中未找到有效的 JSON 对象')
           let 校验后 = schema.parse(提取对象)
+          // 后续提问只需要最终答案；未通过校验的草稿与纠错往来仍保留在聊天记录中。
+          消息列表.splice(纠错起点)
           消息列表.push({ role: 'assistant', content: 原始 })
           同步对话('完成', 结束时间)
           this.输出日志(`[模型] 完成 ${轮次标签} (${耗时秒}s, in=${String(输入token)}, out=${String(输出token)})`)
