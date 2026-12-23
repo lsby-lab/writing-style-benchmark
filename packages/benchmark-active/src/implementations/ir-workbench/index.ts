@@ -46,8 +46,8 @@ function 格式化对话Markdown(对话: 模型对话记录): string {
 
 /** IR 写作流水线基准实现：把自然语言任务交给流水线规划执行，并经过成文后质检修复闭环。 */
 export class IR写作实现 extends 主动实现 {
-  public override readonly 名称 = 'ir-planned-pipeline'
-  public override readonly 说明 = '由模型从自然语言任务规划流水线节点，按图执行并经成文后质检修复闭环输出正文。'
+  public override readonly 名称: string = 'ir-planned-pipeline'
+  public override readonly 说明: string = '由模型从自然语言任务规划流水线节点，按图执行并经成文后质检修复闭环输出正文。'
   public override readonly 配置: IR写作基准配置
   private readonly 原始配置: IR写作基准配置
 

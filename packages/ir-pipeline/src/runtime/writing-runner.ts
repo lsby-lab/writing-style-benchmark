@@ -13,6 +13,7 @@ let 运行选项Schema = z
     质检温度: z.number().min(0).max(2).default(0.2),
     每步最多尝试: z.number().int().min(1).max(10).default(4),
     最多质检修复轮数: z.number().int().min(0).max(5).default(2),
+    共享会话: z.boolean().default(false),
   })
   .strict()
 
@@ -102,12 +103,27 @@ export class 写作运行器 {
       推送快照('运行中', 对话)
     }
 
+    let 会话种子 = new JSON模型调用器(this.连接, {
+      温度: this.选项.执行温度,
+      最多轮次: this.选项.每步最多尝试,
+      客户端: 共享客户端,
+      对话更新回调,
+      分配序号,
+    })
+    let 共享会话 = this.选项.共享会话
+      ? 会话种子.创建会话(
+          '流水线共享对话',
+          '你是受控写作流水线的协同专家。我们将按拓扑顺序依次完成流水线规划、世界构建、叙事大纲、话步与各表达层标注及最终成文；请严格遵守每一步的角色要求与 JSON 协议，并保持上下文连贯。',
+        )
+      : undefined
+
     let 规划模型 = new JSON模型调用器(this.连接, {
       温度: this.选项.规划温度,
       最多轮次: this.选项.每步最多尝试,
       客户端: 共享客户端,
       对话更新回调,
       分配序号,
+      共享会话,
     })
     let 节点模型 = new JSON模型调用器(this.连接, {
       温度: this.选项.执行温度,
@@ -115,6 +131,7 @@ export class 写作运行器 {
       客户端: 共享客户端,
       对话更新回调,
       分配序号,
+      共享会话,
     })
     let 质检模型 = new JSON模型调用器(this.连接, {
       温度: this.选项.质检温度,
@@ -122,6 +139,7 @@ export class 写作运行器 {
       客户端: 共享客户端,
       对话更新回调,
       分配序号,
+      共享会话,
     })
 
     try {
@@ -176,8 +194,6 @@ export class 写作运行器 {
           '## 冲突列表',
           JSON.stringify(
             冲突列表.map((项) => ({ 路径文本: 项.路径文本, 基线值: 项.基线值, 甲值: 项.甲值, 乙值: 项.乙值 })),
-            null,
-            2,
           ),
           '',
           `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(冲突裁决Schema))}`,
@@ -193,7 +209,7 @@ export class 写作运行器 {
     输入: { 形态: '自然语言'; 文本: string } | { 形态: '中间表示'; ir: 写作IR },
     裁决器: 冲突裁决器,
   ): Promise<{ 正文: string; 渲染前IR: 写作IR | null }> {
-    let 结果 = await 流水线实例.执行(输入, 裁决器)
+    let 结果 = await 流水线实例.执行(输入, 裁决器, this.选项.共享会话)
     let 出口们 = 流水线实例.获得出口节点名列表()
     let 唯一出口 = 出口们[0]
     let 产出 = 唯一出口 === undefined ? undefined : 结果.出口产出表.get(唯一出口)

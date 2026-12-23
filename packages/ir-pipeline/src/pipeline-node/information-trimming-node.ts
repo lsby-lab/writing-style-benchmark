@@ -67,7 +67,7 @@ export class 信息裁剪节点 extends 流水线节点<信息裁剪参数> {
 
   public constructor(模型: 模型调用器, 原始参数: unknown) {
     super(信息裁剪参数Schema, 原始参数)
-    this.模型 = 模型
+    this.模型 = this.包装模型(模型)
   }
 
   protected override async 实现(输入: 节点输入): Promise<节点产出> {

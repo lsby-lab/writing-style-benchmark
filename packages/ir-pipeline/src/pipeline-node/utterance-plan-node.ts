@@ -91,7 +91,7 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
 
   public constructor(模型: 模型调用器, 原始参数: unknown) {
     super(话步规划参数Schema, 原始参数)
-    this.模型 = 模型
+    this.模型 = this.包装模型(模型)
   }
 
   protected override async 实现(输入: 节点输入): Promise<节点产出> {
@@ -118,10 +118,10 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
     let 事件表 = 建立编号表(世界.事件们, 'EV')
     let 命题表 = 建立编号表(世界.命题们, 'P')
 
-    let 已提及命题 = new Set<原子命题>()
-    let 已提及事件 = new Set<事件>()
-    let 时间进度栈: Array<Map<时间范围, Set<事件>>> = []
-    let 最近叙述事件 = new Map<时间范围, Set<事件>>()
+    let 已提及命题 = new Set<string>()
+    let 已提及事件 = new Set<string>()
+    let 时间进度栈: Array<Map<string, Set<事件>>> = []
+    let 最近叙述事件 = new Map<string, Set<事件>>()
 
     let 场景分组: Array<{
       场景说明: string
@@ -134,9 +134,9 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
     for (let 节拍 of 大纲.节拍列表) {
       if (节拍.进入方式.类型 === '回忆') {
         时间进度栈.push(最近叙述事件)
-        最近叙述事件 = new Map<时间范围, Set<事件>>()
+        最近叙述事件 = new Map<string, Set<事件>>()
       } else if (节拍.进入方式.类型 === '返回') {
-        最近叙述事件 = 时间进度栈.pop() ?? new Map<时间范围, Set<事件>>()
+        最近叙述事件 = 时间进度栈.pop() ?? new Map<string, Set<事件>>()
       }
 
       let 节拍产物 = await this.规划单节拍({
@@ -153,12 +153,13 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
         修复意见,
       })
 
-      for (let 命题 of 节拍产物.新提及命题) 已提及命题.add(命题)
-      for (let 事件 of 节拍产物.新提及事件) 已提及事件.add(事件)
+      for (let 命题key of 节拍产物.新提及命题) 已提及命题.add(命题key)
+      for (let 事件key of 节拍产物.新提及事件) 已提及事件.add(事件key)
+      let 节拍范围key = 范围表.取编号(节拍.时间范围)
       for (let 事件 of 节拍产物.主线新事件) {
-        let 集 = 最近叙述事件.get(节拍.时间范围) ?? new Set()
+        let 集 = 最近叙述事件.get(节拍范围key) ?? new Set()
         集.add(事件)
-        最近叙述事件.set(节拍.时间范围, 集)
+        最近叙述事件.set(节拍范围key, 集)
       }
 
       let 节拍节点: 序列节点 = Object.freeze({
@@ -207,11 +208,11 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
     范围表: ReturnType<typeof 建立编号表<时间范围>>
     事件表: ReturnType<typeof 建立编号表<事件>>
     命题表: ReturnType<typeof 建立编号表<原子命题>>
-    已提及命题: ReadonlySet<原子命题>
-    已提及事件: ReadonlySet<事件>
-    最近叙述事件: ReadonlyMap<时间范围, ReadonlySet<事件>>
+    已提及命题: ReadonlySet<string>
+    已提及事件: ReadonlySet<string>
+    最近叙述事件: ReadonlyMap<string, ReadonlySet<事件>>
     修复意见: readonly string[]
-  }): Promise<{ 话步节点们: 互动话步节点[]; 新提及命题: Set<原子命题>; 新提及事件: Set<事件>; 主线新事件: Set<事件> }> {
+  }): Promise<{ 话步节点们: 互动话步节点[]; 新提及命题: Set<string>; 新提及事件: Set<string>; 主线新事件: Set<事件> }> {
     let { 世界, 节拍, 范围表, 事件表, 命题表 } = 参数
     let 节拍信息 = {
       key: 节拍.key,
@@ -226,7 +227,7 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
     let 命题清单 = 节拍.负责命题们.map((p) => {
       let 范围 = this.获得命题时间范围(p)
       let 事件 = p.类型 === '事件断言' ? p.事件 : null
-      let 需局部回望 = this.需要局部回望(世界, 节拍, p, 参数.最近叙述事件)
+      let 需局部回望 = this.需要局部回望(世界, 节拍, 范围表, p, 参数.最近叙述事件)
       return {
         key: 命题表.取编号(p),
         类型: p.类型,
@@ -234,7 +235,7 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
         合法呈现阶段: p.类型 === '事件断言' ? ['起始', '持续', '完成'] : ['不适用'],
         所属时间范围key: 范围 === null ? null : 范围表.取编号(范围),
         关联事件key: 事件 === null ? null : 事件表.取编号(事件),
-        是否已在前序节拍出场: 参数.已提及命题.has(p),
+        是否已在前序节拍出场: 参数.已提及命题.has(命题表.取编号(p)),
         是否早于当前主线须用局部回望: 需局部回望,
       }
     })
@@ -270,21 +271,22 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
       范围表: ReturnType<typeof 建立编号表<时间范围>>
       事件表: ReturnType<typeof 建立编号表<事件>>
       命题表: ReturnType<typeof 建立编号表<原子命题>>
-      已提及命题: ReadonlySet<原子命题>
-      已提及事件: ReadonlySet<事件>
-      最近叙述事件: ReadonlyMap<时间范围, ReadonlySet<事件>>
+      已提及命题: ReadonlySet<string>
+      已提及事件: ReadonlySet<string>
+      最近叙述事件: ReadonlyMap<string, ReadonlySet<事件>>
     },
     数据: z.infer<typeof 单节拍话步Schema>,
-  ): { 话步节点们: 互动话步节点[]; 新提及命题: Set<原子命题>; 新提及事件: Set<事件>; 主线新事件: Set<事件> } {
+  ): { 话步节点们: 互动话步节点[]; 新提及命题: Set<string>; 新提及事件: Set<string>; 主线新事件: Set<事件> } {
     let { 世界, 节拍, 范围表, 事件表, 命题表 } = 参数
     let 问题: string[] = []
-    let 允许命题集 = new Set(节拍.负责命题们)
+    let 允许命题集 = new Set(节拍.负责命题们.map((p) => 命题表.取编号(p)))
     let 本节已提及命题 = new Set(参数.已提及命题)
     let 本节已提及事件 = new Set(参数.已提及事件)
-    let 本节覆盖命题 = new Set<原子命题>()
-    let 本节主线事件 = new Set<事件>(参数.最近叙述事件.get(节拍.时间范围) ?? [])
-    let 新提及命题 = new Set<原子命题>()
-    let 新提及事件 = new Set<事件>()
+    let 本节覆盖命题 = new Set<string>()
+    let 节拍范围key = 范围表.取编号(节拍.时间范围)
+    let 本节主线事件 = new Set<事件>(参数.最近叙述事件.get(节拍范围key) ?? [])
+    let 新提及命题 = new Set<string>()
+    let 新提及事件 = new Set<string>()
     let 主线新事件 = new Set<事件>()
     let 话步节点们: 互动话步节点[] = []
 
@@ -305,7 +307,7 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
           continue
         }
       }
-      if (听话人 === 发声者) 问题.push('听话人不能是发声者自己')
+      if (听话人 !== null && 听话人.名称 === 发声者.名称) 问题.push('听话人不能是发声者自己')
       if (单元.提及列表.length === 0 && 单元.附带言语 === null) 问题.push('话语单元至少要有一条提及或一项附带言语')
 
       let 句子们: 句子节点[] = []
@@ -314,7 +316,7 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
       }
       for (let 提及 of 单元.提及列表) {
         let 命题 = 命题表.编号到节点.get(提及.命题key)
-        if (命题 === undefined || 允许命题集.has(命题) === false) {
+        if (命题 === undefined || 允许命题集.has(提及.命题key) === false) {
           问题.push(`节拍 ${节拍.key} 引用了不属于本节拍的命题：${提及.命题key}`)
           continue
         }
@@ -353,13 +355,17 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
           问题.push(`描述具体事件 ${提及.命题key} 时须提供参照事件（若为局部回望请填写参照事件key）`)
         }
 
+        let 命题事件key = 命题事件 === null ? null : 事件表.取编号(命题事件)
         switch (提及.叙述用途) {
           case '首次呈现':
-            if (本节已提及命题.has(命题)) 问题.push(`命题 ${提及.命题key} 被重复首次呈现`)
+            if (本节已提及命题.has(提及.命题key)) 问题.push(`命题 ${提及.命题key} 被重复首次呈现`)
             break
           case '补充':
           case '复提':
-            if (本节已提及命题.has(命题) === false && (命题事件 === null || 本节已提及事件.has(命题事件) === false)) {
+            if (
+              本节已提及命题.has(提及.命题key) === false &&
+              (命题事件key === null || 本节已提及事件.has(命题事件key) === false)
+            ) {
               问题.push(`提及 ${提及.命题key} 补充或复提了尚未呈现的命题或事件`)
             }
             break
@@ -375,13 +381,13 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
           本节主线事件.add(命题事件)
           主线新事件.add(命题事件)
         }
-        if (命题事件 !== null) {
-          本节已提及事件.add(命题事件)
-          新提及事件.add(命题事件)
+        if (命题事件key !== null) {
+          本节已提及事件.add(命题事件key)
+          新提及事件.add(命题事件key)
         }
-        本节已提及命题.add(命题)
-        本节覆盖命题.add(命题)
-        新提及命题.add(命题)
+        本节已提及命题.add(提及.命题key)
+        本节覆盖命题.add(提及.命题key)
+        新提及命题.add(提及.命题key)
 
         let 小句 = this.构造初始小句(命题, 提及.叙述用途, 时体, 提及.呈现阶段, 视角)
         句子们.push(Object.freeze({ 类型: '句子', 小句列表: Object.freeze([小句]) }))
@@ -395,8 +401,9 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
     }
 
     for (let 命题 of 节拍.负责命题们) {
-      if (本节覆盖命题.has(命题) === false) {
-        问题.push(`节拍 ${节拍.key} 漏掉了负责命题 ${命题表.取编号(命题)}`)
+      let 命题key = 命题表.取编号(命题)
+      if (本节覆盖命题.has(命题key) === false) {
+        问题.push(`节拍 ${节拍.key} 漏掉了负责命题 ${命题key}`)
       }
     }
     if (问题.length > 0) throw new Error(`话步规划校验失败：\n${问题.join('\n')}`)
@@ -407,14 +414,15 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
   private 需要局部回望(
     世界: 世界模型,
     节拍: 叙事大纲节拍,
+    范围表: ReturnType<typeof 建立编号表<时间范围>>,
     命题: 原子命题,
-    最近叙述事件: ReadonlyMap<时间范围, ReadonlySet<事件>>,
+    最近叙述事件: ReadonlyMap<string, ReadonlySet<事件>>,
   ): boolean {
     let 命题范围 = this.获得命题时间范围(命题)
     if (命题.类型 === '事件断言') {
       if (this.范围包含(世界, 节拍.时间范围, 命题.事件.时间范围) === false) return true
       if (节拍.参照事件 === null) return true
-      let 已有 = 最近叙述事件.get(节拍.时间范围)
+      let 已有 = 最近叙述事件.get(范围表.取编号(节拍.时间范围))
       if (已有 !== undefined) {
         for (let 之前 of 已有) {
           if (this.事件先于(世界, 命题.事件, 之前)) return true

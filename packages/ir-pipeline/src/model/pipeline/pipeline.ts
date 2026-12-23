@@ -152,7 +152,7 @@ export class 流水线 {
    * 按拓扑序并发执行全部节点；节点直接接收完整 IR 并返回修改后的完整 IR，
    * 多分支汇合时通过 JSON 三方合并自动合并无冲突改动，冲突时交由冲突裁决器处理。
    */
-  public async 执行(初始输入: 节点输入, 裁决器?: 冲突裁决器): Promise<流水线执行结果> {
+  public async 执行(初始输入: 节点输入, 裁决器?: 冲突裁决器, 串行 = false): Promise<流水线执行结果> {
     let 产出表 = new Map<string, 节点产出>()
     let 完成表 = new Map<string, Promise<void>>()
     let 基础IR: 写作IR = 初始输入.形态 === '中间表示' ? 深拷贝(初始输入.ir) : { 任务摘要: 初始输入.文本, 发声者们: [] }
@@ -173,6 +173,7 @@ export class 流水线 {
       return 基础IR
     }
 
+    let 合并缓存 = new Map<string, Promise<写作IR>>()
     let 合并分支IR列表 = async (来源节点们: readonly string[]): Promise<写作IR> => {
       let ir来源们 = 来源节点们.filter((父) => 产出表.get(父)?.形态 === '中间表示')
       if (ir来源们.length === 0) return 深拷贝(基础IR)
@@ -180,15 +181,23 @@ export class 流水线 {
         let 产物 = 产出表.get(ir来源们[0] as string)
         return 产物?.形态 === '中间表示' ? 深拷贝(产物.ir) : 深拷贝(基础IR)
       }
-      let 基线 = 找公共基线IR(ir来源们)
-      let 首个产物 = 产出表.get(ir来源们[0] as string)
-      let 累计: 写作IR = 首个产物?.形态 === '中间表示' ? 深拷贝(首个产物.ir) : 深拷贝(基础IR)
-      for (let i = 1; i < ir来源们.length; i++) {
-        let 下一产物 = 产出表.get(ir来源们[i] as string)
-        if (下一产物?.形态 !== '中间表示') continue
-        累计 = (await 合并并裁决JSON(基线, 累计, 下一产物.ir, 裁决器)) as 写作IR
-      }
-      return 累计
+      let 缓存键 = [...ir来源们].sort().join('\u0000')
+      let 已有 = 合并缓存.get(缓存键)
+      if (已有 !== undefined) return 深拷贝(await 已有)
+
+      let 合并任务 = (async (): Promise<写作IR> => {
+        let 基线 = 找公共基线IR(ir来源们)
+        let 首个产物 = 产出表.get(ir来源们[0] as string)
+        let 累计: 写作IR = 首个产物?.形态 === '中间表示' ? 深拷贝(首个产物.ir) : 深拷贝(基础IR)
+        for (let i = 1; i < ir来源们.length; i++) {
+          let 下一产物 = 产出表.get(ir来源们[i] as string)
+          if (下一产物?.形态 !== '中间表示') continue
+          累计 = (await 合并并裁决JSON(基线, 累计, 下一产物.ir, 裁决器)) as 写作IR
+        }
+        return 累计
+      })()
+      合并缓存.set(缓存键, 合并任务)
+      return 深拷贝(await 合并任务)
     }
 
     let 构造节点输入 = async (名称: string): Promise<节点输入> => {
@@ -221,7 +230,13 @@ export class 流水线 {
       return 任务
     }
 
-    await Promise.all(this.拓扑序.map((名称) => 启动(名称)))
+    if (串行) {
+      for (let 名称 of this.拓扑序) {
+        await 启动(名称)
+      }
+    } else {
+      await Promise.all(this.拓扑序.map((名称) => 启动(名称)))
+    }
 
     let 末端IR节点们: string[] = []
     for (let 名称 of this.拓扑序) {

@@ -57,7 +57,7 @@ export class 词汇映射节点 extends 流水线节点<词汇映射参数> {
 
   public constructor(模型: 模型调用器, 原始参数: unknown) {
     super(词汇映射参数Schema, 原始参数)
-    this.模型 = 模型
+    this.模型 = this.包装模型(模型)
   }
 
   protected override async 实现(输入: 节点输入): Promise<节点产出> {

@@ -1,3 +1,5 @@
+import { 深度相等 } from '../model/ir/json-merge.js'
+
 /**
  * 根据节点集合与有向边构建传递闭包，同时检测是否存在循环依赖。
  */
@@ -51,8 +53,14 @@ export function 建立编号表<T>(节点列表: readonly T[], 前缀: string): 
   })
   let 取编号 = (节点: T): string => {
     let 编号 = 节点到编号.get(节点)
-    if (编号 === undefined) throw new Error('节点不在当前编号表中')
-    return 编号
+    if (编号 !== undefined) return 编号
+    for (let [候选, 候选编号] of 节点到编号) {
+      if (深度相等(候选, 节点)) {
+        节点到编号.set(节点, 候选编号)
+        return 候选编号
+      }
+    }
+    throw new Error('节点不在当前编号表中')
   }
   return Object.freeze({ 编号到节点, 节点到编号, 全部编号: Object.freeze(全部编号), 取编号 })
 }

@@ -66,7 +66,7 @@ export class 韵律封装节点 extends 流水线节点<韵律参数> {
     if (this.参数.典型句长区间[0] > this.参数.典型句长区间[1]) {
       throw new Error('典型句长区间无效：下限不能大于上限')
     }
-    this.模型 = 模型
+    this.模型 = this.包装模型(模型)
   }
 
   protected override async 实现(输入: 节点输入): Promise<节点产出> {

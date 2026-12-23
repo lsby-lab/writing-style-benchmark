@@ -87,6 +87,21 @@ export abstract class 流水线节点<参数 = unknown> {
     return 产出
   }
 
+  protected 包装模型(模型: 模型调用器): 模型调用器 {
+    return {
+      调用JSON: <T>(
+        阶段: string,
+        系统提示: string,
+        用户提示: string,
+        schema: z.ZodType<T>,
+        选项?: 模型调用选项,
+      ): Promise<T> => {
+        let 理论上下文 = `参考理论依据：${this.说明书.依据}\n本节点解决的问题：${this.说明书.解决的问题}`
+        return 模型.调用JSON(阶段, `${系统提示}\n${理论上下文}`, 用户提示, schema, 选项)
+      },
+    }
+  }
+
   protected abstract 实现(输入: 节点输入): Promise<节点产出>
 
   protected abstract 检查(输入: 节点输入, 产出: 节点产出): Promise<readonly string[]> | readonly string[]
