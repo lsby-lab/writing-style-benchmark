@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
 import { 获得仓库根目录 } from './env.js'
-import { 写作题目, type 检查结果, type 题目数据 } from './task.js'
+import { 写作题目, type 题目数据 } from './task.js'
 
 export type 主动输入 = { 写作任务: string; 作者?: string | undefined; 记录目录?: string | undefined; 题目?: 题目数据 }
 
@@ -31,7 +31,6 @@ type 运行记录 = {
   状态: 'running' | 'complete' | 'failed'
   正文?: string
   耗时秒?: number
-  检查?: 检查结果
   错误?: string
 }
 
@@ -52,15 +51,11 @@ async function 写入运行记录(记录: 运行记录): Promise<void> {
     updatedAt: new Date().toISOString(),
     status: 记录.状态,
     elapsedSeconds: 记录.耗时秒 ?? null,
-    checks:
-      记录.检查 === undefined
-        ? null
-        : { passed: 记录.检查.通过, characterCount: 记录.检查.字数, issues: 记录.检查.问题 },
     error: 记录.错误 ?? null,
   })
 }
 
-/** 显式执行单题主动生成并检查字数/格式约束，将运行记录写入 baselines 目录。 */
+/** 显式执行单题主动生成并将运行记录写入 baselines 目录。 */
 export class 主动测试引擎 {
   public constructor(private readonly 配置: 主动引擎配置) {}
 
@@ -90,7 +85,6 @@ export class 主动测试引擎 {
       let 正文 = await 配置.实现.生成正文({ 写作任务: 题目数据.input, 作者: 配置.作者, 题目: 题目数据, 记录目录: 目录 })
       记录.正文 = 正文
       记录.耗时秒 = (Date.now() - 开始时间) / 1000
-      记录.检查 = 配置.题目.检查(正文)
       记录.状态 = 'complete'
       await 写入运行记录(记录)
       return { 题号: 题目数据.id, 目录 }

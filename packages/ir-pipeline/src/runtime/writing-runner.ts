@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { 写作IR } from '../model/ir/ir.js'
 import type { 冲突裁决, 冲突裁决器, 合并冲突 } from '../model/ir/json-merge.js'
 import type { 流水线 } from '../model/pipeline/pipeline.js'
-import { JSON模型调用器, type 模型调用记录, type 模型连接参数 } from './json-model-caller.js'
+import { JSON模型调用器, type 模型对话记录, type 模型连接参数 } from './json-model-caller.js'
 import { 节点注册表 } from './node-registry.js'
 import { 流水线规划器 } from './pipeline-planner.js'
 
@@ -37,11 +37,21 @@ let 冲突裁决Schema = z
   })
   .strict()
 
+export type 写作进度快照 = Readonly<{
+  状态: '运行中' | '成功' | '失败'
+  总耗时毫秒: number
+  质检修复次数: number
+  当前IR: 写作IR | null
+  对话列表: readonly 模型对话记录[]
+  最新对话?: 模型对话记录 | undefined
+  错误信息?: string | undefined
+}>
+
 export type 写作运行结果 = Readonly<{
   正文: string
   最终IR: 写作IR | null
   质检修复次数: number
-  调用记录: readonly 模型调用记录[]
+  调用记录: readonly 模型对话记录[]
   总耗时毫秒: number
 }>
 
@@ -60,59 +70,100 @@ export class 写作运行器 {
     this.选项 = 运行选项Schema.parse(选项 ?? {})
   }
 
-  public async 运行(任务: string): Promise<写作运行结果> {
+  public async 运行(任务: string, 进度回调?: (快照: 写作进度快照) => void): Promise<写作运行结果> {
     if (任务.trim() === '') throw new Error('写作任务不能为空')
     let 开始 = Date.now()
     let 输出日志 = this.连接.日志 ?? ((信息: string): void => console.error(信息))
     let 共享客户端 = JSON模型调用器.创建客户端(this.连接)
+    let 下一个序号 = 1
+    let 分配序号 = (): number => 下一个序号++
+    let 全部对话 = new Map<number, 模型对话记录>()
+    let 渲染前IR: 写作IR | null = null
+    let 质检修复次数 = 0
+
+    let 排序对话列表 = (): readonly 模型对话记录[] =>
+      Object.freeze([...全部对话.values()].sort((甲, 乙) => 甲.序号 - 乙.序号))
+
+    let 推送快照 = (状态: 写作进度快照['状态'], 最新对话?: 模型对话记录, 错误信息?: string): void => {
+      if (进度回调 === undefined) return
+      进度回调({
+        状态,
+        总耗时毫秒: Date.now() - 开始,
+        质检修复次数,
+        当前IR: 渲染前IR,
+        对话列表: 排序对话列表(),
+        ...(最新对话 === undefined ? {} : { 最新对话 }),
+        ...(错误信息 === undefined ? {} : { 错误信息 }),
+      })
+    }
+
+    let 对话更新回调 = (对话: 模型对话记录): void => {
+      全部对话.set(对话.序号, 对话)
+      推送快照('运行中', 对话)
+    }
+
     let 规划模型 = new JSON模型调用器(this.连接, {
       温度: this.选项.规划温度,
       最多轮次: this.选项.每步最多尝试,
       客户端: 共享客户端,
+      对话更新回调,
+      分配序号,
     })
     let 节点模型 = new JSON模型调用器(this.连接, {
       温度: this.选项.执行温度,
       最多轮次: this.选项.每步最多尝试,
       客户端: 共享客户端,
+      对话更新回调,
+      分配序号,
     })
     let 质检模型 = new JSON模型调用器(this.连接, {
       温度: this.选项.质检温度,
       最多轮次: this.选项.每步最多尝试,
       客户端: 共享客户端,
+      对话更新回调,
+      分配序号,
     })
 
-    let 规划器 = new 流水线规划器(this.注册表, 规划模型, 节点模型)
-    let 裁决器 = this.创建冲突裁决器(质检模型, 输出日志)
-    输出日志('[流水线] 开始规划首轮流水线')
-    let 首轮流水线 = await 规划器.规划首轮流水线(任务)
-    输出日志(`[流水线] 首轮规划完成（共 ${String(首轮流水线.获得拓扑序().length)} 个节点），开始执行`)
-    let { 正文, 渲染前IR } = await this.执行并取唯一文本(首轮流水线, { 形态: '自然语言', 文本: 任务 }, 裁决器)
+    try {
+      let 规划器 = new 流水线规划器(this.注册表, 规划模型, 节点模型)
+      let 裁决器 = this.创建冲突裁决器(质检模型, 输出日志)
+      输出日志('[流水线] 开始规划首轮流水线')
+      let 首轮流水线 = await 规划器.规划首轮流水线(任务)
+      输出日志(`[流水线] 首轮规划完成（共 ${String(首轮流水线.获得拓扑序().length)} 个节点），开始执行`)
+      let 首轮结果 = await this.执行并取唯一文本(首轮流水线, { 形态: '自然语言', 文本: 任务 }, 裁决器)
+      let 正文 = 首轮结果.正文
+      渲染前IR = 首轮结果.渲染前IR
+      推送快照('运行中')
 
-    let 质检修复次数 = 0
-    for (let 轮 = 0; 轮 < this.选项.最多质检修复轮数; 轮++) {
-      输出日志(`[流水线] 开始第 ${String(轮 + 1)} 轮成文质检`)
-      let 质检 = await this.执行质检(质检模型, 任务, 正文)
-      if (质检.是否搭配 || 渲染前IR === null) {
-        输出日志('[流水线] 成文质检通过')
-        break
+      for (let 轮 = 0; 轮 < this.选项.最多质检修复轮数; 轮++) {
+        输出日志(`[流水线] 开始第 ${String(轮 + 1)} 轮成文质检`)
+        let 质检 = await this.执行质检(质检模型, 任务, 正文)
+        if (质检.是否搭配 || 渲染前IR === null) {
+          输出日志('[流水线] 成文质检通过')
+          break
+        }
+
+        输出日志(`[流水线] 质检未通过（${String(质检.修改意见.length)} 条意见），开始局部修复`)
+        let 修复流水线 = await 规划器.规划修复流水线({
+          任务,
+          渲染前IR,
+          修改意见: 质检.修改意见.length > 0 ? 质检.修改意见 : ['产出文章与原始任务要求不够贴合，请优化表达与成文'],
+        })
+        let 修复结果 = await this.执行并取唯一文本(修复流水线, { 形态: '中间表示', ir: 渲染前IR }, 裁决器)
+        正文 = 修复结果.正文
+        渲染前IR = 修复结果.渲染前IR
+        质检修复次数++
+        推送快照('运行中')
       }
 
-      输出日志(`[流水线] 质检未通过（${String(质检.修改意见.length)} 条意见），开始局部修复`)
-      let 修复流水线 = await 规划器.规划修复流水线({
-        任务,
-        渲染前IR,
-        修改意见: 质检.修改意见.length > 0 ? 质检.修改意见 : ['产出文章与原始任务要求不够贴合，请优化表达与成文'],
-      })
-      let 修复结果 = await this.执行并取唯一文本(修复流水线, { 形态: '中间表示', ir: 渲染前IR }, 裁决器)
-      正文 = 修复结果.正文
-      渲染前IR = 修复结果.渲染前IR
-      质检修复次数++
+      let 总耗时毫秒 = Date.now() - 开始
+      输出日志(`[流水线] 运行完成，总耗时 ${(总耗时毫秒 / 1000).toFixed(1)}s，质检修复 ${String(质检修复次数)} 次`)
+      推送快照('成功')
+      return { 正文, 最终IR: 渲染前IR, 质检修复次数, 调用记录: 排序对话列表(), 总耗时毫秒 }
+    } catch (错误) {
+      推送快照('失败', undefined, 错误 instanceof Error ? 错误.message : String(错误))
+      throw 错误
     }
-
-    let 总耗时毫秒 = Date.now() - 开始
-    输出日志(`[流水线] 运行完成，总耗时 ${(总耗时毫秒 / 1000).toFixed(1)}s，质检修复 ${String(质检修复次数)} 次`)
-    let 调用记录 = [...规划模型.获得记录(), ...节点模型.获得记录(), ...质检模型.获得记录()]
-    return { 正文, 最终IR: 渲染前IR, 质检修复次数, 调用记录: Object.freeze(调用记录), 总耗时毫秒 }
   }
 
   private 创建冲突裁决器(模型: JSON模型调用器, 输出日志: (信息: string) => void): 冲突裁决器 {

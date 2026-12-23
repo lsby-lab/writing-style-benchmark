@@ -91,7 +91,6 @@ export class 话轮节点 extends 流水线节点<话轮参数> {
     if (ir.话语树 === undefined) throw new Error('话轮节点缺少话语树')
     let 话语树 = ir.话语树
     let 话步列表 = 遍历话语树(话语树, (节点): 节点 is 互动话步节点 => 节点.类型 === '互动话步')
-    let 话步话轮表 = new Map<互动话步节点, 话轮>()
     if (话步列表.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(话步列表, 'U')
@@ -113,11 +112,12 @@ export class 话轮节点 extends 流水线节点<话轮参数> {
       `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(话轮决策Schema))}`,
     ].join('\n')
 
-    await this.模型.调用JSON(
+    let 话步话轮表 = await this.模型.调用JSON(
       '话轮规划',
       '你是会话分析专家（CA）。为互动话步标注话轮转换与相邻对。',
       提示,
       话轮决策Schema.transform((决策) => {
+        let 结果表 = new Map<互动话步节点, 话轮>()
         let 问题: string[] = []
         let 前件类型 = new Map<互动话步节点, z.infer<typeof 相邻对类型Schema>>()
         for (let 项 of 决策.话步决策) {
@@ -132,7 +132,7 @@ export class 话轮节点 extends 流水线节点<话轮参数> {
             问题.push(`未知话步编号：${项.话步编号}`)
             continue
           }
-          if (话步话轮表.has(话步)) {
+          if (结果表.has(话步)) {
             问题.push(`重复的话轮决策：${项.话步编号}`)
             continue
           }
@@ -152,7 +152,7 @@ export class 话轮节点 extends 流水线节点<话轮参数> {
               if (前件类型.get(回应目标) !== 项.相邻对类型) 问题.push(`${项.话步编号} 的回应目标不是同类前件`)
             }
           }
-          话步话轮表.set(话步, {
+          结果表.set(话步, {
             话轮分配: 项.话轮分配,
             衔接: 项.衔接,
             相邻对位置: 项.相邻对位置,
@@ -165,7 +165,7 @@ export class 话轮节点 extends 流水线节点<话轮参数> {
           })
         }
         if (问题.length > 0) throw new Error(问题.join('；'))
-        return 话步话轮表
+        return 结果表
       }),
     )
 

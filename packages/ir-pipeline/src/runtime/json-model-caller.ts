@@ -15,14 +15,23 @@ export type 模型连接参数 = Readonly<{
   日志?: ((信息: string) => void) | undefined
 }>
 
-export type 模型调用记录 = Readonly<{
+export type 对话消息 = Readonly<{
+  角色: 'system' | 'user' | 'assistant'
+  内容: string
+  时间: string
+  附加说明?: string | undefined
+}>
+
+export type 模型对话记录 = Readonly<{
+  序号: number
   阶段: string
-  轮次: number
-  耗时毫秒: number
+  开始时间: string
+  结束时间: string | null
+  状态: '进行中' | '完成' | '失败'
+  总耗时毫秒: number
   输入token: number
   输出token: number
-  校验错误: string | null
-  原始输出: string | null
+  消息列表: readonly 对话消息[]
 }>
 
 /** 模型在限定次数内始终无法通过某一步的校验。 */
@@ -54,13 +63,26 @@ export class JSON模型调用器 implements 模型调用器 {
   private readonly 默认温度: number
   private readonly 默认最多轮次: number
   private readonly 输出日志: (信息: string) => void
-  private readonly 记录列表: 模型调用记录[] = []
+  private readonly 对话更新回调: ((对话: 模型对话记录) => void) | undefined
+  private readonly 分配序号: () => number
+  private readonly 对话列表: 模型对话记录[] = []
 
-  public constructor(连接: 模型连接参数, 默认: { 温度: number; 最多轮次: number; 客户端?: OpenAI | undefined }) {
+  public constructor(
+    连接: 模型连接参数,
+    默认: {
+      温度: number
+      最多轮次: number
+      客户端?: OpenAI | undefined
+      对话更新回调?: ((对话: 模型对话记录) => void) | undefined
+      分配序号?: (() => number) | undefined
+    },
+  ) {
     this.连接 = 连接
     this.默认温度 = 默认.温度
     this.默认最多轮次 = 默认.最多轮次
     this.输出日志 = 连接.日志 ?? ((信息: string): void => console.error(信息))
+    this.对话更新回调 = 默认.对话更新回调
+    this.分配序号 = 默认.分配序号 ?? ((): number => this.对话列表.length + 1)
     this.客户端 = 默认.客户端 ?? JSON模型调用器.创建客户端(连接)
   }
 
@@ -72,10 +94,42 @@ export class JSON模型调用器 implements 模型调用器 {
     选项?: 模型调用选项,
   ): Promise<T> {
     let 最多轮次 = 选项?.最多轮次 ?? this.默认最多轮次
+    let 系统内容 = `${系统提示}\n只输出一个合法 JSON 对象，不要包含 Markdown 代码块或多余解释。`
+    let 用户内容 = `${用户提示}\nJSON 协议只说明字段和可选值，不要在回答中复述协议本身。`
     let 消息列表: 消息[] = [
-      { role: 'system', content: `${系统提示}\n只输出一个合法 JSON 对象，不要包含 Markdown 代码块或多余解释。` },
-      { role: 'user', content: `${用户提示}\nJSON 协议只说明字段和可选值，不要在回答中复述协议本身。` },
+      { role: 'system', content: 系统内容 },
+      { role: 'user', content: 用户内容 },
     ]
+    let 序号 = this.分配序号()
+    let 对话开始 = Date.now()
+    let 对话开始时间 = new Date(对话开始).toISOString()
+    let 累计输入token = 0
+    let 累计输出token = 0
+    let 聊天记录: 对话消息[] = [
+      { 角色: 'system', 内容: 系统内容, 时间: 对话开始时间 },
+      { 角色: 'user', 内容: 用户内容, 时间: 对话开始时间 },
+    ]
+
+    let 同步对话 = (状态: 模型对话记录['状态'], 结束时间: string | null = null): 模型对话记录 => {
+      let 快照: 模型对话记录 = {
+        序号,
+        阶段,
+        开始时间: 对话开始时间,
+        结束时间,
+        状态,
+        总耗时毫秒: Date.now() - 对话开始,
+        输入token: 累计输入token,
+        输出token: 累计输出token,
+        消息列表: Object.freeze([...聊天记录]),
+      }
+      let 已有索引 = this.对话列表.findIndex((项) => 项.序号 === 序号)
+      if (已有索引 >= 0) this.对话列表[已有索引] = 快照
+      else this.对话列表.push(快照)
+      this.对话更新回调?.(快照)
+      return 快照
+    }
+
+    同步对话('进行中')
     let 额外参数 = this.构造额外参数()
     let 最后原因 = ''
 
@@ -99,49 +153,44 @@ export class JSON模型调用器 implements 模型调用器 {
         },
       })
 
+      let 结束 = Date.now()
+      let 结束时间 = new Date(结束).toISOString()
       let 原始 = 结果.原始完整文本
       let 输入token = 结果.用量.输入token数 ?? 0
       let 输出token = 结果.用量.输出token数 ?? 0
-      let 耗时秒 = ((Date.now() - 开始) / 1000).toFixed(1)
+      累计输入token += 输入token
+      累计输出token += 输出token
+      let 耗时秒 = ((结束 - 开始) / 1000).toFixed(1)
+
+      聊天记录.push({
+        角色: 'assistant',
+        内容: 原始,
+        时间: 结束时间,
+        附加说明: `第 ${String(轮次)} 轮 (${耗时秒}s, in=${String(输入token)}, out=${String(输出token)})`,
+      })
+
       try {
         let 提取对象 = 从文本提取结果(结果.完整文本, z.unknown())
         if (提取对象 === null) throw new Error('回复中未找到有效的 JSON 对象')
         let 校验后 = schema.parse(提取对象)
-        this.记录列表.push({
-          阶段,
-          轮次,
-          耗时毫秒: Date.now() - 开始,
-          输入token,
-          输出token,
-          校验错误: null,
-          原始输出: null,
-        })
+        同步对话('完成', 结束时间)
         this.输出日志(`[模型] 完成 ${阶段} (${耗时秒}s, in=${String(输入token)}, out=${String(输出token)})`)
         return 校验后
       } catch (错误) {
         最后原因 = 错误 instanceof Error ? 错误.message : String(错误)
-        this.记录列表.push({
-          阶段,
-          轮次,
-          耗时毫秒: Date.now() - 开始,
-          输入token,
-          输出token,
-          校验错误: 最后原因,
-          原始输出: 原始,
-        })
+        let 纠错内容 = `输出未通过校验：${最后原因}\n请直接输出修正后的完整 JSON 对象。`
+        聊天记录.push({ 角色: 'user', 内容: 纠错内容, 时间: 结束时间, 附加说明: `第 ${String(轮次)} 轮校验未通过` })
+        同步对话(轮次 === 最多轮次 ? '失败' : '进行中', 轮次 === 最多轮次 ? 结束时间 : null)
         this.输出日志(`[模型] 校验未通过 ${阶段} (第 ${String(轮次)} 轮, ${耗时秒}s): ${最后原因}`)
-        消息列表.push(
-          { role: 'assistant', content: 原始 },
-          { role: 'user', content: `输出未通过校验：${最后原因}\n请直接输出修正后的完整 JSON 对象。` },
-        )
+        消息列表.push({ role: 'assistant', content: 原始 }, { role: 'user', content: 纠错内容 })
       }
     }
 
     throw new 模型校验失败(阶段, 最多轮次, 最后原因)
   }
 
-  public 获得记录(): readonly 模型调用记录[] {
-    return Object.freeze([...this.记录列表])
+  public 获得记录(): readonly 模型对话记录[] {
+    return Object.freeze([...this.对话列表])
   }
 
   private 构造额外参数(): Record<string, unknown> | undefined {
