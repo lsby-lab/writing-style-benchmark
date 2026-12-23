@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { 遍历话语树, type 场景节点, type 话语节点, type 语域 } from '../model/ir/ir.js'
+import { 更新话语树, 遍历话语树, type 场景节点 } from '../model/ir/ir.js'
 import { 流水线节点, type 节点产出, type 节点说明书, type 节点输入 } from '../model/pipeline/pipeline-node.js'
 
 export let 语域参数Schema = z
@@ -41,41 +41,41 @@ export class 语域节点 extends 流水线节点<语域参数> {
     if (ir.世界 === undefined || ir.话语树 === undefined) {
       throw new Error('语域节点缺少世界模型或话语树')
     }
+    let 世界 = ir.世界
     let 说话方 = this.查找发声者(ir.发声者们, this.参数.说话方名称)
     let 听话方 = this.参数.听话方名称 === null ? null : this.查找发声者(ir.发声者们, this.参数.听话方名称)
-    if (说话方 === 听话方) throw new Error(`语域说话方与听话方不能相同：${说话方.名称}`)
-
-    let 场景语域表 = new Map<场景节点, 语域>()
-    let 关系项 = { 说话方, 听话方, 权力差: this.参数.权力差, 社交距离: this.参数.社交距离 }
-    for (let 场景 of this.收集场景节点(ir.话语树)) {
-      let 已有 = 场景.语域
-      let 参与者关系 =
-        已有 === undefined
-          ? [关系项]
-          : [...已有.参与者关系.filter((项) => !(项.说话方 === 说话方 && 项.听话方 === 听话方)), 关系项]
-      场景语域表.set(
-        场景,
-        Object.freeze({
-          语场话题: ir.世界.核心话题,
-          语式媒介: this.参数.语式媒介,
-          参与者关系: Object.freeze(参与者关系),
-        }),
-      )
+    if (听话方 !== null && 说话方.名称 === 听话方.名称) {
+      throw new Error(`语域说话方与听话方不能相同：${说话方.名称}`)
     }
 
-    return Promise.resolve({ 形态: '中间表示', 增量: { 补丁: { 场景语域表 } } })
+    let 关系项 = { 说话方, 听话方, 权力差: this.参数.权力差, 社交距离: this.参数.社交距离 }
+    let 新话语树 = 更新话语树(ir.话语树, {
+      场景: (场景) => {
+        let 已有 = 场景.语域
+        let 参与者关系 =
+          已有 === undefined
+            ? [关系项]
+            : [
+                ...已有.参与者关系.filter(
+                  (项) => !(项.说话方.名称 === 说话方.名称 && (项.听话方?.名称 ?? null) === (听话方?.名称 ?? null)),
+                ),
+                关系项,
+              ]
+        return { ...场景, 语域: { 语场话题: 世界.核心话题, 语式媒介: this.参数.语式媒介, 参与者关系 } }
+      },
+    })
+
+    return Promise.resolve({ 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } })
   }
 
   protected override 检查(_输入: 节点输入, 产出: 节点产出): readonly string[] {
     if (产出.形态 !== '中间表示') return ['产出形态必须为中间表示']
-    return 产出.增量.补丁?.场景语域表 === undefined ? ['未生成场景语域表'] : []
+    if (产出.ir.话语树 === undefined) return ['缺少话语树']
+    let 场景们 = 遍历话语树(产出.ir.话语树, (节点): 节点 is 场景节点 => 节点.类型 === '场景')
+    return 场景们.some((场景) => 场景.语域 === undefined) ? ['存在未写入语域的场景'] : []
   }
 
   protected override 修复(_输入: 节点输入, 上次产出: 节点产出): Promise<节点产出> {
     return Promise.resolve(上次产出)
-  }
-
-  private 收集场景节点(话语树: 话语节点): readonly 场景节点[] {
-    return 遍历话语树(话语树, (节点): 节点 is 场景节点 => 节点.类型 === '场景')
   }
 }

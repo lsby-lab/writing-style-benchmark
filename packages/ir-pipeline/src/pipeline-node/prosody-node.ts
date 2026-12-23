@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { 句子节点, 韵律封装 } from '../model/ir/ir.js'
+import { 更新话语树, type 句子节点, type 韵律封装 } from '../model/ir/ir.js'
 import {
   流水线节点,
   type 模型调用器,
@@ -73,18 +73,15 @@ export class 韵律封装节点 extends 流水线节点<韵律参数> {
     return this.规划韵律(输入, [])
   }
 
-  protected override 检查(输入: 节点输入, 产出: 节点产出): readonly string[] {
+  protected override 检查(_输入: 节点输入, 产出: 节点产出): readonly string[] {
     if (产出.形态 !== '中间表示') return ['产出形态必须为中间表示']
-    let ir = this.要求中间表示(输入)
-    if (ir.话语树 === undefined) return ['缺少话语树']
-    let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标句子 = this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者))
-    let 表 = 产出.增量.补丁?.句子韵律表
-    if (表 === undefined) return ['未生成句子韵律表']
+    if (产出.ir.话语树 === undefined) return ['缺少话语树']
+    let 发声者 = this.查找发声者(产出.ir.发声者们, this.参数.发声者名称)
+    let 目标句子 = this.收集话步句子(this.收集发声者话步(产出.ir.话语树, 发声者))
 
     let 问题: string[] = []
     for (let 句子 of 目标句子) {
-      let 项 = 表.get(句子)
+      let 项 = 句子.韵律封装
       if (项 === undefined) {
         问题.push('存在未标注韵律封装的句子')
         continue
@@ -103,9 +100,10 @@ export class 韵律封装节点 extends 流水线节点<韵律参数> {
     let ir = this.要求中间表示(输入)
     if (ir.话语树 === undefined) throw new Error('韵律封装节点缺少话语树')
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标句子 = this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者))
+    let 话语树 = ir.话语树
+    let 目标句子 = this.收集话步句子(this.收集发声者话步(话语树, 发声者))
     let 句子韵律表 = new Map<句子节点, 韵律封装>()
-    if (目标句子.length === 0) return { 形态: '中间表示', 增量: { 补丁: { 句子韵律表 } } }
+    if (目标句子.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(目标句子, 'S')
     let 提示 = [
@@ -143,6 +141,9 @@ export class 韵律封装节点 extends 流水线节点<韵律参数> {
       }),
     )
 
-    return { 形态: '中间表示', 增量: { 补丁: { 句子韵律表 } } }
+    let 新话语树 = 更新话语树(话语树, {
+      句子: (句子, 原节点) => ({ ...句子, 韵律封装: 句子韵律表.get(原节点) ?? 句子.韵律封装 }),
+    })
+    return { 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } }
   }
 }

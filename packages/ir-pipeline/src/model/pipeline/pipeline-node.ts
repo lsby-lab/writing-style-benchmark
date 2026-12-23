@@ -4,7 +4,6 @@ import {
   遍历话语树,
   type 互动话步节点,
   type 写作IR,
-  type 写作IR增量,
   type 发声者,
   type 句子节点,
   type 小句节点,
@@ -30,7 +29,7 @@ export type 节点端口声明 = Readonly<{ 形态: '自然语言' }> | Readonly
 
 export type 节点输入 = Readonly<{ 形态: '自然语言'; 文本: string }> | Readonly<{ 形态: '中间表示'; ir: 写作IR }>
 
-export type 节点产出 = Readonly<{ 形态: '自然语言'; 文本: string }> | Readonly<{ 形态: '中间表示'; 增量: 写作IR增量 }>
+export type 节点产出 = Readonly<{ 形态: '自然语言'; 文本: string }> | Readonly<{ 形态: '中间表示'; ir: 写作IR }>
 
 /**
  * 流水线节点说明书描述一个节点的功能定位、适用情形以及输入输出端口契约。
@@ -116,7 +115,7 @@ export abstract class 流水线节点<参数 = unknown> {
 
   protected 收集发声者话步(话语树: 话语节点, 发声者: 发声者): readonly 互动话步节点[] {
     let 话步们 = 遍历话语树(话语树, (节点): 节点 is 互动话步节点 => 节点.类型 === '互动话步')
-    return Object.freeze(话步们.filter((话步) => 话步.发声者 === 发声者))
+    return Object.freeze(话步们.filter((话步) => 话步.发声者.名称 === 发声者.名称))
   }
 
   protected 收集话步句子(话步列表: readonly 互动话步节点[]): readonly 句子节点[] {

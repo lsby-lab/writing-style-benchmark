@@ -1,5 +1,12 @@
 import { z } from 'zod'
-import type { 从句关系, 句子节点, 小句节点, 论元实现, 题元角色 } from '../model/ir/ir.js'
+import {
+  更新话语树,
+  type 从句关系,
+  type 句子节点,
+  type 小句节点,
+  type 论元实现,
+  type 题元角色,
+} from '../model/ir/ir.js'
 import {
   流水线节点,
   type 模型调用器,
@@ -67,15 +74,9 @@ export class 信息裁剪节点 extends 流水线节点<信息裁剪参数> {
     return this.规划裁剪(输入, [])
   }
 
-  protected override 检查(输入: 节点输入, 产出: 节点产出): readonly string[] {
+  protected override 检查(_输入: 节点输入, 产出: 节点产出): readonly string[] {
     if (产出.形态 !== '中间表示') return ['产出形态必须为中间表示']
-    let ir = this.要求中间表示(输入)
-    if (ir.话语树 === undefined) return ['缺少话语树']
-    let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标句子 = this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者)).filter((句子) => 句子.小句列表.length > 0)
-    let 表 = 产出.增量.补丁?.句子替换表
-    if (表 === undefined) return ['未生成句子替换表']
-    return 目标句子.some((句子) => 表.has(句子) === false) ? ['存在未进行信息裁剪决策的句子'] : []
+    return 产出.ir.话语树 === undefined ? ['缺少话语树'] : []
   }
 
   protected override async 修复(输入: 节点输入, _上次产出: 节点产出, 问题列表: readonly string[]): Promise<节点产出> {
@@ -86,9 +87,10 @@ export class 信息裁剪节点 extends 流水线节点<信息裁剪参数> {
     let ir = this.要求中间表示(输入)
     if (ir.话语树 === undefined) throw new Error('信息裁剪节点缺少话语树')
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标句子 = this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者)).filter((句子) => 句子.小句列表.length > 0)
+    let 话语树 = ir.话语树
+    let 目标句子 = this.收集话步句子(this.收集发声者话步(话语树, 发声者)).filter((句子) => 句子.小句列表.length > 0)
     let 句子替换表 = new Map<句子节点, 句子节点>()
-    if (目标句子.length === 0) return { 形态: '中间表示', 增量: { 补丁: { 句子替换表 } } }
+    if (目标句子.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(目标句子, 'S')
     let 提示 = [
@@ -158,7 +160,8 @@ export class 信息裁剪节点 extends 流水线节点<信息裁剪参数> {
       }),
     )
 
-    return { 形态: '中间表示', 增量: { 补丁: { 句子替换表 } } }
+    let 新话语树 = 更新话语树(话语树, { 句子: (句子, 原节点) => 句子替换表.get(原节点) ?? 句子 })
+    return { 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } }
   }
 
   private 裁剪小句论元(小句: 小句节点, 省略角色: ReadonlySet<题元角色>, 代词角色: ReadonlySet<题元角色>): 小句节点 {

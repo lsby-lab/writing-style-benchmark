@@ -1,4 +1,5 @@
-import { 合并写作IR, type 写作IR, type 写作IR增量 } from '../ir/ir.js'
+import type { 写作IR } from '../ir/ir.js'
+import { 合并并裁决JSON, 深拷贝, type 冲突裁决器 } from '../ir/json-merge.js'
 import type { 流水线节点, 节点产出, 节点输入 } from './pipeline-node.js'
 
 export type 流水线边 = Readonly<{ 从: string; 到: string }>
@@ -116,20 +117,6 @@ export class 流水线 {
       }
     }
 
-    // 检查并行分支之间不会写入同一槽位
-    for (let 名称甲 of 拓扑序) {
-      for (let 名称乙 of 拓扑序) {
-        if (名称甲 >= 名称乙) continue
-        if (祖先表.get(名称甲)?.has(名称乙) === true || 祖先表.get(名称乙)?.has(名称甲) === true) continue
-        let 产出甲 = 节点槽位产出.get(名称甲) ?? new Set()
-        let 产出乙 = 节点槽位产出.get(名称乙) ?? new Set()
-        let 冲突 = [...产出甲].filter((槽) => 产出乙.has(槽))
-        if (冲突.length > 0) {
-          问题.push(`并行节点「${名称甲}」与「${名称乙}」写入了冲突槽位：${冲突.join('、')}`)
-        }
-      }
-    }
-
     if (问题.length > 0) {
       throw new Error(`流水线校验失败：\n${问题.map((项) => `- ${项}`).join('\n')}`)
     }
@@ -162,14 +149,49 @@ export class 流水线 {
   }
 
   /**
-   * 按拓扑序并发执行全部节点；入口节点接收外部传入的初始输入（自然语言或既有中间表示）。
+   * 按拓扑序并发执行全部节点；节点直接接收完整 IR 并返回修改后的完整 IR，
+   * 多分支汇合时通过 JSON 三方合并自动合并无冲突改动，冲突时交由冲突裁决器处理。
    */
-  public async 执行(初始输入: 节点输入): Promise<流水线执行结果> {
+  public async 执行(初始输入: 节点输入, 裁决器?: 冲突裁决器): Promise<流水线执行结果> {
     let 产出表 = new Map<string, 节点产出>()
     let 完成表 = new Map<string, Promise<void>>()
-    let 基础IR: 写作IR = 初始输入.形态 === '中间表示' ? 初始输入.ir : { 任务摘要: 初始输入.文本, 发声者们: [] }
+    let 基础IR: 写作IR = 初始输入.形态 === '中间表示' ? 深拷贝(初始输入.ir) : { 任务摘要: 初始输入.文本, 发声者们: [] }
 
-    let 构造节点输入 = (名称: string): 节点输入 => {
+    let 找公共基线IR = (节点列表: readonly string[]): 写作IR => {
+      if (节点列表.length === 0) return 基础IR
+      let 公共集合 = new Set<string>(this.祖先表.get(节点列表[0] as string) ?? [])
+      for (let i = 1; i < 节点列表.length; i++) {
+        let 当前祖先 = this.祖先表.get(节点列表[i] as string) ?? new Set<string>()
+        公共集合 = new Set([...公共集合].filter((x) => 当前祖先.has(x)))
+      }
+      for (let i = this.拓扑序.length - 1; i >= 0; i--) {
+        let 候选 = this.拓扑序[i]
+        if (候选 === undefined || !公共集合.has(候选)) continue
+        let 产物 = 产出表.get(候选)
+        if (产物?.形态 === '中间表示') return 产物.ir
+      }
+      return 基础IR
+    }
+
+    let 合并分支IR列表 = async (来源节点们: readonly string[]): Promise<写作IR> => {
+      let ir来源们 = 来源节点们.filter((父) => 产出表.get(父)?.形态 === '中间表示')
+      if (ir来源们.length === 0) return 深拷贝(基础IR)
+      if (ir来源们.length === 1) {
+        let 产物 = 产出表.get(ir来源们[0] as string)
+        return 产物?.形态 === '中间表示' ? 深拷贝(产物.ir) : 深拷贝(基础IR)
+      }
+      let 基线 = 找公共基线IR(ir来源们)
+      let 首个产物 = 产出表.get(ir来源们[0] as string)
+      let 累计: 写作IR = 首个产物?.形态 === '中间表示' ? 深拷贝(首个产物.ir) : 深拷贝(基础IR)
+      for (let i = 1; i < ir来源们.length; i++) {
+        let 下一产物 = 产出表.get(ir来源们[i] as string)
+        if (下一产物?.形态 !== '中间表示') continue
+        累计 = (await 合并并裁决JSON(基线, 累计, 下一产物.ir, 裁决器)) as 写作IR
+      }
+      return 累计
+    }
+
+    let 构造节点输入 = async (名称: string): Promise<节点输入> => {
       let 节点 = this.获得节点(名称)
       if (节点.获得说明书().输入.形态 === '自然语言') {
         if (this.入口节点们.includes(名称) && 初始输入.形态 === '自然语言') {
@@ -181,14 +203,8 @@ export class 流水线 {
         return { 形态: '自然语言', 文本: 上游文本 ?? (初始输入.形态 === '自然语言' ? 初始输入.文本 : '') }
       }
 
-      let 祖先 = this.祖先表.get(名称) ?? new Set<string>()
-      let 增量列表: 写作IR增量[] = []
-      for (let 顺序名 of this.拓扑序) {
-        if (祖先.has(顺序名) === false) continue
-        let 产物 = 产出表.get(顺序名)
-        if (产物?.形态 === '中间表示') 增量列表.push(产物.增量)
-      }
-      return { 形态: '中间表示', ir: 合并写作IR(基础IR, 增量列表) }
+      let 父节点们 = [...(this.父表.get(名称) ?? [])]
+      return { 形态: '中间表示', ir: await 合并分支IR列表(父节点们) }
     }
 
     let 启动 = (名称: string): Promise<void> => {
@@ -197,7 +213,7 @@ export class 流水线 {
       let 任务 = (async (): Promise<void> => {
         await Promise.all([...(this.父表.get(名称) ?? [])].map((父) => 启动(父)))
         let 节点 = this.获得节点(名称)
-        let 输入 = 构造节点输入(名称)
+        let 输入 = await 构造节点输入(名称)
         let 产出 = await 节点.运行(输入)
         产出表.set(名称, 产出)
       })()
@@ -207,12 +223,20 @@ export class 流水线 {
 
     await Promise.all(this.拓扑序.map((名称) => 启动(名称)))
 
-    let 全部增量: 写作IR增量[] = []
-    for (let 顺序名 of this.拓扑序) {
-      let 产物 = 产出表.get(顺序名)
-      if (产物?.形态 === '中间表示') 全部增量.push(产物.增量)
+    let 末端IR节点们: string[] = []
+    for (let 名称 of this.拓扑序) {
+      let 产物 = 产出表.get(名称)
+      if (产物?.形态 !== '中间表示') continue
+      let 子们 = [...(this.子表.get(名称) ?? [])]
+      let 有IR后继 = 子们.some((子) => 产出表.get(子)?.形态 === '中间表示')
+      if (!有IR后继) 末端IR节点们.push(名称)
     }
-    let 最终IR = 全部增量.length > 0 || 初始输入.形态 === '中间表示' ? 合并写作IR(基础IR, 全部增量) : null
+    let 最终IR =
+      末端IR节点们.length > 0
+        ? await 合并分支IR列表(末端IR节点们)
+        : 初始输入.形态 === '中间表示'
+          ? 深拷贝(基础IR)
+          : null
 
     let 出口产出表 = new Map<string, 节点产出>()
     for (let 出口 of this.出口节点们) {

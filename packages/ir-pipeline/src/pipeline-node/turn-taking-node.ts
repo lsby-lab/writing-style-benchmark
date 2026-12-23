@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { 遍历话语树, type 互动话步节点, type 话轮 } from '../model/ir/ir.js'
+import { 更新话语树, 遍历话语树, type 互动话步节点, type 话轮 } from '../model/ir/ir.js'
 import {
   流水线节点,
   type 模型调用器,
@@ -75,18 +75,11 @@ export class 话轮节点 extends 流水线节点<话轮参数> {
     return this.规划话轮(输入, [])
   }
 
-  protected override 检查(输入: 节点输入, 产出: 节点产出): readonly string[] {
+  protected override 检查(_输入: 节点输入, 产出: 节点产出): readonly string[] {
     if (产出.形态 !== '中间表示') return ['产出形态必须为中间表示']
-    let ir = this.要求中间表示(输入)
-    if (ir.话语树 === undefined) return ['缺少话语树']
-    let 话步列表 = 遍历话语树(ir.话语树, (节点): 节点 is 互动话步节点 => 节点.类型 === '互动话步')
-    let 表 = 产出.增量.补丁?.话步话轮表
-    if (表 === undefined) return ['未生成话步话轮表']
-    let 问题: string[] = []
-    for (let 话步 of 话步列表) {
-      if (表.has(话步) === false) 问题.push('存在未标注话轮的互动话步')
-    }
-    return 问题
+    if (产出.ir.话语树 === undefined) return ['缺少话语树']
+    let 话步列表 = 遍历话语树(产出.ir.话语树, (节点): 节点 is 互动话步节点 => 节点.类型 === '互动话步')
+    return 话步列表.some((话步) => 话步.话轮 === undefined) ? ['存在未标注话轮的互动话步'] : []
   }
 
   protected override async 修复(输入: 节点输入, _上次产出: 节点产出, 问题列表: readonly string[]): Promise<节点产出> {
@@ -96,9 +89,10 @@ export class 话轮节点 extends 流水线节点<话轮参数> {
   private async 规划话轮(输入: 节点输入, 修复意见: readonly string[]): Promise<节点产出> {
     let ir = this.要求中间表示(输入)
     if (ir.话语树 === undefined) throw new Error('话轮节点缺少话语树')
-    let 话步列表 = 遍历话语树(ir.话语树, (节点): 节点 is 互动话步节点 => 节点.类型 === '互动话步')
+    let 话语树 = ir.话语树
+    let 话步列表 = 遍历话语树(话语树, (节点): 节点 is 互动话步节点 => 节点.类型 === '互动话步')
     let 话步话轮表 = new Map<互动话步节点, 话轮>()
-    if (话步列表.length === 0) return { 形态: '中间表示', 增量: { 补丁: { 话步话轮表 } } }
+    if (话步列表.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(话步列表, 'U')
     let 序号表 = new Map(话步列表.map((话步, 序号) => [话步, 序号]))
@@ -154,27 +148,30 @@ export class 话轮节点 extends 流水线节点<话轮参数> {
               if ((序号表.get(回应目标) ?? Infinity) >= (序号表.get(话步) ?? -1)) {
                 问题.push(`${项.话步编号} 的回应目标须在本话步之前`)
               }
-              if (回应目标.发声者 === 话步.发声者) 问题.push(`${项.话步编号} 后件须回应另一方`)
+              if (回应目标.发声者.名称 === 话步.发声者.名称) 问题.push(`${项.话步编号} 后件须回应另一方`)
               if (前件类型.get(回应目标) !== 项.相邻对类型) 问题.push(`${项.话步编号} 的回应目标不是同类前件`)
             }
           }
-          话步话轮表.set(
-            话步,
-            Object.freeze({
-              话轮分配: 项.话轮分配,
-              衔接: 项.衔接,
-              相邻对位置: 项.相邻对位置,
-              相邻对类型: 项.相邻对类型,
-              回应目标,
-              应答倾向: 项.应答倾向,
-            }),
-          )
+          话步话轮表.set(话步, {
+            话轮分配: 项.话轮分配,
+            衔接: 项.衔接,
+            相邻对位置: 项.相邻对位置,
+            相邻对类型: 项.相邻对类型,
+            回应目标:
+              回应目标 === null
+                ? null
+                : { 发声者名称: 回应目标.发声者.名称, 内容摘要: this.描述话语节点摘要(回应目标.内容) },
+            应答倾向: 项.应答倾向,
+          })
         }
         if (问题.length > 0) throw new Error(问题.join('；'))
         return 话步话轮表
       }),
     )
 
-    return { 形态: '中间表示', 增量: { 补丁: { 话步话轮表 } } }
+    let 新话语树 = 更新话语树(话语树, {
+      互动话步: (话步, 原节点) => ({ ...话步, 话轮: 话步话轮表.get(原节点) ?? 话步.话轮 }),
+    })
+    return { 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } }
   }
 }

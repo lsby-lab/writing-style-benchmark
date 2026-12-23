@@ -1,5 +1,13 @@
 import { z } from 'zod'
-import type { 句子节点, 小句节点, 态度评价, 评价介入, 话语实体 } from '../model/ir/ir.js'
+import {
+  更新话语树,
+  type 句子节点,
+  type 小句节点,
+  type 态度评价,
+  type 论元实现,
+  type 评价介入,
+  type 题元角色,
+} from '../model/ir/ir.js'
 import {
   流水线节点,
   type 模型调用器,
@@ -78,27 +86,20 @@ export class 评价策略节点 extends 流水线节点<评价参数> {
     return this.规划评价(输入, [])
   }
 
-  protected override 检查(输入: 节点输入, 产出: 节点产出): readonly string[] {
+  protected override 检查(_输入: 节点输入, 产出: 节点产出): readonly string[] {
     if (产出.形态 !== '中间表示') return ['产出形态必须为中间表示']
-    let ir = this.要求中间表示(输入)
-    if (ir.话语树 === undefined) return ['缺少话语树']
-    let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标句子 = this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者))
+    if (产出.ir.话语树 === undefined) return ['缺少话语树']
+    let 发声者 = this.查找发声者(产出.ir.发声者们, this.参数.发声者名称)
+    let 目标句子 = this.收集话步句子(this.收集发声者话步(产出.ir.话语树, 发声者))
     let 目标小句 = this.收集句子小句(目标句子)
-    let 介入表 = 产出.增量.补丁?.句子介入表
-    let 评价表 = 产出.增量.补丁?.小句评价表
-    if (介入表 === undefined || 评价表 === undefined) return ['缺少评价输出表']
 
     let 问题: string[] = []
-    if (目标句子.some((句子) => 介入表.has(句子) === false)) 问题.push('存在未标注介入姿态的句子')
+    if (目标句子.some((句子) => 句子.评价介入 === undefined)) 问题.push('存在未标注介入姿态的句子')
     for (let 小句 of 目标小句) {
-      let 项 = 评价表.get(小句)
-      if (项 === undefined) {
-        问题.push('存在未标注态度的小句')
-        continue
+      if (小句.谓词实现.评价 !== null) this.校验态度(小句.谓词实现.评价, '谓词评价', 问题)
+      for (let 项 of Object.values(小句.论元实现表)) {
+        if (项.评价 !== null) this.校验态度(项.评价, '论元评价', 问题)
       }
-      if (项.谓词评价 !== null) this.校验态度(项.谓词评价, '谓词评价', 问题)
-      for (let 论元评价 of 项.论元评价表.values()) this.校验态度(论元评价, '论元评价', 问题)
     }
     return 问题
   }
@@ -111,14 +112,15 @@ export class 评价策略节点 extends 流水线节点<评价参数> {
     let ir = this.要求中间表示(输入)
     if (ir.话语树 === undefined) throw new Error('评价策略节点缺少话语树')
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标句子 = this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者))
+    let 话语树 = ir.话语树
+    let 目标句子 = this.收集话步句子(this.收集发声者话步(话语树, 发声者))
     let 目标小句 = this.收集句子小句(目标句子)
     let 句子介入表 = new Map<句子节点, 评价介入>()
     let 小句评价表 = new Map<
       小句节点,
-      Readonly<{ 谓词评价: 态度评价 | null; 论元评价表: ReadonlyMap<话语实体, 态度评价> }>
+      Readonly<{ 谓词评价: 态度评价 | null; 论元评价表: ReadonlyMap<string, 态度评价> }>
     >()
-    if (目标句子.length === 0) return { 形态: '中间表示', 增量: { 补丁: { 句子介入表, 小句评价表 } } }
+    if (目标句子.length === 0) return { 形态: '中间表示', ir }
 
     let 句子编号表 = 建立编号表(目标句子, 'S')
     let 小句编号表 = 建立编号表(目标小句, 'C')
@@ -153,18 +155,31 @@ export class 评价策略节点 extends 流水线节点<评价参数> {
         for (let 项 of 决策.小句态度决策) {
           let 小句 = 小句编号表.编号到节点.get(项.小句编号)
           if (小句 === undefined) throw new Error(`未知小句编号：${项.小句编号}`)
-          let 论元评价表 = new Map<话语实体, 态度评价>()
+          let 论元评价表 = new Map<string, 态度评价>()
           for (let 论元项 of 项.论元评价列表) {
-            let 匹配 = Object.values(小句.论元实现表).find((实现) => 实现.实体.概念原型 === 论元项.实体名称)?.实体
-            if (匹配 !== undefined) 论元评价表.set(匹配, Object.freeze({ ...论元项.评价 }))
+            论元评价表.set(论元项.实体名称, { ...论元项.评价 })
           }
-          小句评价表.set(小句, Object.freeze({ 谓词评价: Object.freeze({ ...项.谓词评价 }), 论元评价表 }))
+          小句评价表.set(小句, { 谓词评价: { ...项.谓词评价 }, 论元评价表 })
         }
         return { 句子介入表, 小句评价表 }
       }),
     )
 
-    return { 形态: '中间表示', 增量: { 补丁: { 句子介入表, 小句评价表 } } }
+    let 新话语树 = 更新话语树(话语树, {
+      句子: (句子, 原节点) => ({ ...句子, 评价介入: 句子介入表.get(原节点) ?? 句子.评价介入 }),
+      小句: (小句, 原节点) => {
+        let 评价项 = 小句评价表.get(原节点)
+        if (评价项 === undefined) return 小句
+        let 新论元表: Partial<Record<题元角色, 论元实现>> = {}
+        for (let [角色, 实现] of Object.entries(小句.论元实现表) as Array<[题元角色, 论元实现 | undefined]>) {
+          if (实现 === undefined) continue
+          let 论元评价 = 评价项.论元评价表.get(实现.实体.概念原型) ?? 实现.评价
+          新论元表[角色] = { ...实现, 评价: 论元评价 }
+        }
+        return { ...小句, 谓词实现: { ...小句.谓词实现, 评价: 评价项.谓词评价 }, 论元实现表: 新论元表 }
+      },
+    })
+    return { 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } }
   }
 
   private 校验态度(评价: 态度评价, 位置: string, 问题: string[]): void {

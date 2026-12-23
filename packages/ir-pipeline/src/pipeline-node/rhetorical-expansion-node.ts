@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { 修辞复合节点, 句子节点 } from '../model/ir/ir.js'
+import { 更新话语树, 遍历话语树, type 修辞复合节点, type 句子节点 } from '../model/ir/ir.js'
 import {
   流水线节点,
   type 模型调用器,
@@ -52,16 +52,19 @@ export class 修辞扩展节点 extends 流水线节点<修辞扩展参数> {
 
   protected override 检查(_输入: 节点输入, 产出: 节点产出): readonly string[] {
     if (产出.形态 !== '中间表示') return ['产出形态必须为中间表示']
-    let 表 = 产出.增量.补丁?.修辞包裹表
-    if (表 === undefined) return ['未生成修辞包裹表']
+    if (产出.ir.话语树 === undefined) return ['缺少话语树']
+    let 发声者 = this.查找发声者(产出.ir.发声者们, this.参数.发声者名称)
     let 问题: string[] = []
-    for (let 复合 of 表.values()) {
-      if (复合.卫星列表.length > this.参数.最大卫星数) {
-        问题.push(`卫星数量 ${String(复合.卫星列表.length)} 超过上限 ${String(this.参数.最大卫星数)}`)
-      }
-      for (let 卫星 of 复合.卫星列表) {
-        if (this.参数.允许卫星类型.includes(卫星.关系 as z.infer<typeof 卫星类型Schema>) === false) {
-          问题.push(`不允许的卫星类型：${卫星.关系}`)
+    for (let 话步 of this.收集发声者话步(产出.ir.话语树, 发声者)) {
+      let 复合们 = 遍历话语树(话步.内容, (节点): 节点 is 修辞复合节点 => 节点.类型 === '修辞复合')
+      for (let 复合 of 复合们) {
+        if (复合.卫星列表.length > this.参数.最大卫星数) {
+          问题.push(`卫星数量 ${String(复合.卫星列表.length)} 超过上限 ${String(this.参数.最大卫星数)}`)
+        }
+        for (let 卫星 of 复合.卫星列表) {
+          if (this.参数.允许卫星类型.includes(卫星.关系 as z.infer<typeof 卫星类型Schema>) === false) {
+            问题.push(`不允许的卫星类型：${卫星.关系}`)
+          }
         }
       }
     }
@@ -76,9 +79,10 @@ export class 修辞扩展节点 extends 流水线节点<修辞扩展参数> {
     let ir = this.要求中间表示(输入)
     if (ir.话语树 === undefined) throw new Error('修辞扩展节点缺少话语树')
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标句子 = this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者)).filter((句子) => 句子.小句列表.length > 0)
+    let 话语树 = ir.话语树
+    let 目标句子 = this.收集话步句子(this.收集发声者话步(话语树, 发声者)).filter((句子) => 句子.小句列表.length > 0)
     let 修辞包裹表 = new Map<句子节点, 修辞复合节点>()
-    if (目标句子.length === 0) return { 形态: '中间表示', 增量: { 补丁: { 修辞包裹表 } } }
+    if (目标句子.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(目标句子, 'S')
     let 决策Schema = z
@@ -141,6 +145,13 @@ export class 修辞扩展节点 extends 流水线节点<修辞扩展参数> {
       }),
     )
 
-    return { 形态: '中间表示', 增量: { 补丁: { 修辞包裹表 } } }
+    let 新话语树 = 更新话语树(话语树, {
+      任意节点: (节点, 原节点) => {
+        let 包裹 = 修辞包裹表.get(原节点 as 句子节点)
+        if (包裹 === undefined) return 节点
+        return { ...包裹, 核心: 节点 }
+      },
+    })
+    return { 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } }
   }
 }

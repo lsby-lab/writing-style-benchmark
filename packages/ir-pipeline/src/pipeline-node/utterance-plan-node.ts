@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import {
+  判断事件先后,
+  判断范围包含,
   获得命题语义,
   type 世界模型,
   type 事件,
@@ -98,7 +100,7 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
 
   protected override 检查(_输入: 节点输入, 产出: 节点产出): readonly string[] {
     if (产出.形态 !== '中间表示') return ['产出形态必须为中间表示']
-    return 产出.增量.话语树 === undefined ? ['未生成话语树'] : []
+    return 产出.ir.话语树 === undefined ? ['未生成话语树'] : []
   }
 
   protected override async 修复(输入: 节点输入, _上次产出: 节点产出, 问题列表: readonly string[]): Promise<节点产出> {
@@ -194,7 +196,7 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
         ? 场景节点们[0]
         : Object.freeze({ 类型: '序列', 子节点: Object.freeze(场景节点们) })
 
-    return { 形态: '中间表示', 增量: { 话语树 } }
+    return { 形态: '中间表示', ir: { ...ir, 话语树 } }
   }
 
   private async 规划单节拍(参数: {
@@ -435,11 +437,11 @@ export class 话步规划节点 extends 流水线节点<话步规划参数> {
   }
 
   private 范围包含(世界: 世界模型, 外: 时间范围, 内: 时间范围): boolean {
-    return 外 === 内 || 世界.范围包含传递.get(外)?.has(内) === true
+    return 判断范围包含(世界, 外, 内)
   }
 
   private 事件先于(世界: 世界模型, 先: 事件, 后: 事件): boolean {
-    return 世界.事件先后传递.get(先)?.has(后) === true
+    return 判断事件先后(世界, 先, 后)
   }
 
   private 获得命题时间范围(命题: 原子命题): 时间范围 | null {

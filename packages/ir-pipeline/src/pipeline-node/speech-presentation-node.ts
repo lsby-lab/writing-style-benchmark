@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { 互动话步节点, 言语呈现方式 } from '../model/ir/ir.js'
+import { 更新话语树, type 互动话步节点, type 言语呈现方式 } from '../model/ir/ir.js'
 import {
   流水线节点,
   type 模型调用器,
@@ -61,15 +61,12 @@ export class 言语呈现节点 extends 流水线节点<言语呈现参数> {
     return this.规划呈现(输入, [])
   }
 
-  protected override 检查(输入: 节点输入, 产出: 节点产出): readonly string[] {
+  protected override 检查(_输入: 节点输入, 产出: 节点产出): readonly string[] {
     if (产出.形态 !== '中间表示') return ['产出形态必须为中间表示']
-    let ir = this.要求中间表示(输入)
-    if (ir.话语树 === undefined) return ['缺少话语树']
-    let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标话步 = this.收集发声者话步(ir.话语树, 发声者)
-    let 表 = 产出.增量.补丁?.话步呈现表
-    if (表 === undefined) return ['未生成话步呈现表']
-    return 目标话步.some((话步) => 表.has(话步) === false) ? ['存在未标注呈现方式的人物话步'] : []
+    if (产出.ir.话语树 === undefined) return ['缺少话语树']
+    let 发声者 = this.查找发声者(产出.ir.发声者们, this.参数.发声者名称)
+    let 目标话步 = this.收集发声者话步(产出.ir.话语树, 发声者)
+    return 目标话步.some((话步) => 话步.言语呈现 === undefined) ? ['存在未标注呈现方式的人物话步'] : []
   }
 
   protected override async 修复(输入: 节点输入, _上次产出: 节点产出, 问题列表: readonly string[]): Promise<节点产出> {
@@ -82,14 +79,18 @@ export class 言语呈现节点 extends 流水线节点<言语呈现参数> {
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
     if (发声者.类别 !== '人物') throw new Error(`言语呈现只能作用于人物发声者，当前为：${发声者.类别}`)
 
-    let 目标话步 = this.收集发声者话步(ir.话语树, 发声者)
+    let 话语树 = ir.话语树
+    let 目标话步 = this.收集发声者话步(话语树, 发声者)
     let 话步呈现表 = new Map<互动话步节点, 言语呈现方式>()
-    if (目标话步.length === 0) return { 形态: '中间表示', 增量: { 补丁: { 话步呈现表 } } }
+    if (目标话步.length === 0) return { 形态: '中间表示', ir }
 
     let 有叙述者 = ir.发声者们.some((者) => 者.类别 === '叙述者')
     if (有叙述者 === false) {
       for (let 话步 of 目标话步) 话步呈现表.set(话步, '自由直接引语')
-      return { 形态: '中间表示', 增量: { 补丁: { 话步呈现表 } } }
+      let 新话语树 = 更新话语树(话语树, {
+        互动话步: (话步, 原节点) => ({ ...话步, 言语呈现: 话步呈现表.get(原节点) ?? 话步.言语呈现 }),
+      })
+      return { 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } }
     }
 
     let 编号表 = 建立编号表(目标话步, 'U')
@@ -123,6 +124,9 @@ export class 言语呈现节点 extends 流水线节点<言语呈现参数> {
       }),
     )
 
-    return { 形态: '中间表示', 增量: { 补丁: { 话步呈现表 } } }
+    let 新话语树 = 更新话语树(话语树, {
+      互动话步: (话步, 原节点) => ({ ...话步, 言语呈现: 话步呈现表.get(原节点) ?? 话步.言语呈现 }),
+    })
+    return { 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } }
   }
 }

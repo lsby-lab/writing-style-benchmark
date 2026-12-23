@@ -29,8 +29,12 @@ class 模拟内容节点 extends 流水线节点<Record<string, never>> {
     super(空参数Schema, {})
   }
 
-  protected override async 实现(): Promise<节点产出> {
-    return Promise.resolve({ 形态: '中间表示', 增量: { 发声者们: [{ 名称: '我', 描述: '观察者', 类别: '叙述者' }] } })
+  protected override async 实现(输入: 节点输入): Promise<节点产出> {
+    let 文本 = this.要求自然语言(输入)
+    return Promise.resolve({
+      形态: '中间表示',
+      ir: { 任务摘要: 文本, 发声者们: [{ 名称: '我', 描述: '观察者', 类别: '叙述者' }] },
+    })
   }
 
   protected override 检查(): readonly string[] {

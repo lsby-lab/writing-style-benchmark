@@ -1,3 +1,5 @@
+import { 深度相等 } from './json-merge.js'
+
 export type 题元角色 = '施事' | '受事' | '与事' | '工具' | '处所' | '原因' | '目标'
 export type 命题算子 = '否定' | '可能' | '必然'
 export type 时体状态 = '已然' | '进行' | '未然' | '恒常' | '习惯重复'
@@ -5,13 +7,13 @@ export type 叙事功能 = '点题' | '指向' | '进展' | '评议' | '结局' 
 
 /**
  * ============================================================================
- * 写作中间表示（IR）—— 本体驱动的递归类型模型
+ * 写作中间表示（IR）—— 纯 JSON 数据驱动的递归模型
  *
  * 设计原则：
- * 1. 本体各归其位：世界层是图（通过对象引用共享实体与事件），讲述与表达层是递归树，
- *    各理论标注直接落在其真正作用的概念层级上，不再全部挤在命题上。
- * 2. 消灭内部 ID：模型内部通过对象引用与嵌套组合表达结构，不出现 key / id 或外部 Map 补丁；
- *    字符串 ID 仅在最外层的序列化边界（如 JSON 导入导出）按需编解码。
+ * 1. 本体各归其位：世界层是实体、事件与关系数组，讲述与表达层是递归树，
+ *    各理论标注直接落在其真正作用的概念层级上。
+ * 2. 与编程语言解耦：全部字段均为纯 JSON 可序列化值（无 Map/Set、无内存指针依赖），
+ *    节点直接接收完整 IR 并返回修改后的完整 IR，分叉汇合时通过 JSON 三方合并。
  * 3. 纯类型表达内涵与外延：用 Readonly 结构表达组合（has-a），用判别联合表达特化（is-a）。
  * ============================================================================
  */
@@ -43,7 +45,7 @@ export type 原子命题 = Readonly<{ 算子: readonly 命题算子[] }> &
 /** 两个命题之间的世界逻辑关系（因果或条件，支持反事实假设）。 */
 export type 内容关系 = Readonly<{ 源命题: 原子命题; 目标命题: 原子命题; 关系: '因果' | '条件'; 反事实: boolean }>
 
-/** 被讲述的客观世界全貌，本质为实体、事件、命题及其时空拓扑构成的语义图。 */
+/** 被讲述的客观世界全貌，本质为实体、事件、命题及其时空关系构成的纯数据模型。 */
 export type 世界模型 = Readonly<{
   核心话题: string
   实体们: readonly 话语实体[]
@@ -51,9 +53,9 @@ export type 世界模型 = Readonly<{
   事件们: readonly 事件[]
   命题们: readonly 原子命题[]
   关系们: readonly 内容关系[]
-  范围包含传递: ReadonlyMap<时间范围, ReadonlySet<时间范围>>
-  范围先后传递: ReadonlyMap<时间范围, ReadonlySet<时间范围>>
-  事件先后传递: ReadonlyMap<事件, ReadonlySet<事件>>
+  范围包含关系: readonly Readonly<{ 外: 时间范围; 内: 时间范围 }>[]
+  范围先后关系: readonly Readonly<{ 先: 时间范围; 后: 时间范围 }>[]
+  事件先后关系: readonly Readonly<{ 先: 事件; 后: 事件 }>[]
 }>
 
 // ----------------------------------------------------------------------------
@@ -86,7 +88,7 @@ export type 话轮 = Readonly<{
   衔接: '紧接' | '停顿后接' | '抢话打断'
   相邻对位置: '前件' | '后件' | '不成对'
   相邻对类型: '问候-回应' | '提问-回答' | '请求-应允或拒绝' | '提议-接受或拒绝' | '评价-赞同或反对' | '告知-确认' | null
-  回应目标: 互动话步节点 | null
+  回应目标: Readonly<{ 发声者名称: string; 内容摘要: string }> | null
   应答倾向: '优先应答' | '非优先应答' | null
 }>
 
@@ -321,224 +323,20 @@ export function 获得层序号(层: 写作层): number {
   return 写作层列表.indexOf(层)
 }
 
-/** 表达层理论在并行执行时产出的树节点局部补丁，由执行器统一合并并物化回话语树。 */
-export type 树节点补丁 = Readonly<{
-  场景语域表?: ReadonlyMap<场景节点, 语域> | undefined
-  话步呈现表?: ReadonlyMap<互动话步节点, 言语呈现方式> | undefined
-  话步话轮表?: ReadonlyMap<互动话步节点, 话轮> | undefined
-  句子行为表?: ReadonlyMap<句子节点, 言语行为> | undefined
-  句子礼貌表?: ReadonlyMap<句子节点, 礼貌策略> | undefined
-  句子介入表?: ReadonlyMap<句子节点, 评价介入> | undefined
-  句子韵律表?: ReadonlyMap<句子节点, 韵律封装> | undefined
-  句子替换表?: ReadonlyMap<句子节点, 句子节点> | undefined
-  修辞包裹表?: ReadonlyMap<话语节点, 修辞复合节点> | undefined
-  小句信息结构表?: ReadonlyMap<小句节点, 信息结构> | undefined
-  小句评价表?:
-    | ReadonlyMap<小句节点, Readonly<{ 谓词评价: 态度评价 | null; 论元评价表: ReadonlyMap<话语实体, 态度评价> }>>
-    | undefined
-  小句词汇表?:
-    | ReadonlyMap<小句节点, Readonly<{ 谓词目标词: string | null; 论元词表: ReadonlyMap<话语实体, string> }>>
-    | undefined
-}>
-
-export type 写作IR增量 = Readonly<{
-  发声者们?: readonly 发声者[] | undefined
-  世界?: 世界模型 | undefined
-  叙事大纲?: 叙事大纲 | undefined
-  话语树?: 话语节点 | undefined
-  补丁?: 树节点补丁 | undefined
-}>
-
-function 合并映射<K, V>(
-  甲: ReadonlyMap<K, V> | undefined,
-  乙: ReadonlyMap<K, V> | undefined,
-  名称: string,
-): ReadonlyMap<K, V> | undefined {
-  if (甲 === undefined) return 乙
-  if (乙 === undefined) return 甲
-  let 结果 = new Map(甲)
-  for (let [键, 值] of 乙) {
-    if (结果.has(键) && 结果.get(键) !== 值) throw new Error(`「${名称}」的同一节点被写入两次`)
-    结果.set(键, 值)
-  }
-  return 结果
+/** 判断时间范围“外”是否包含“内”（结构相等亦视为包含）。 */
+export function 判断范围包含(世界: 世界模型, 外: 时间范围, 内: 时间范围): boolean {
+  if (深度相等(外, 内)) return true
+  return 世界.范围包含关系.some((项) => 深度相等(项.外, 外) && 深度相等(项.内, 内))
 }
 
-function 合并补丁(列表: readonly (树节点补丁 | undefined)[]): 树节点补丁 {
-  let 汇总: Record<string, unknown> = {}
-  let 键列表: Array<keyof 树节点补丁> = [
-    '场景语域表',
-    '话步呈现表',
-    '话步话轮表',
-    '句子行为表',
-    '句子礼貌表',
-    '句子介入表',
-    '句子韵律表',
-    '句子替换表',
-    '修辞包裹表',
-    '小句信息结构表',
-    '小句评价表',
-    '小句词汇表',
-  ]
-  for (let 补丁 of 列表) {
-    if (补丁 === undefined) continue
-    for (let 键 of 键列表) {
-      汇总[键] = 合并映射(
-        汇总[键] as ReadonlyMap<unknown, unknown> | undefined,
-        补丁[键] as ReadonlyMap<unknown, unknown> | undefined,
-        键,
-      )
-    }
-  }
-  return 汇总 as 树节点补丁
+/** 判断时间范围“先”是否早于“后”。 */
+export function 判断范围先后(世界: 世界模型, 先: 时间范围, 后: 时间范围): boolean {
+  return 世界.范围先后关系.some((项) => 深度相等(项.先, 先) && 深度相等(项.后, 后))
 }
 
-function 更新小句(小句: 小句节点, 补丁: 树节点补丁): 小句节点 {
-  let 信息结构 = 补丁.小句信息结构表?.get(小句) ?? 小句.信息结构
-  let 评价补丁 = 补丁.小句评价表?.get(小句)
-  let 词汇补丁 = 补丁.小句词汇表?.get(小句)
-
-  let 新谓词: 谓词实现 = {
-    目标词: 词汇补丁 !== undefined ? 词汇补丁.谓词目标词 : 小句.谓词实现.目标词,
-    评价: 评价补丁 !== undefined ? 评价补丁.谓词评价 : 小句.谓词实现.评价,
-  }
-
-  let 新论元表: Partial<Record<题元角色, 论元实现>> = {}
-  for (let [角色, 原实现] of Object.entries(小句.论元实现表) as Array<[题元角色, 论元实现 | undefined]>) {
-    if (原实现 === undefined) continue
-    let 新目标词 = 词汇补丁?.论元词表.get(原实现.实体) ?? 原实现.目标词
-    let 新评价 = 评价补丁?.论元评价表.get(原实现.实体) ?? 原实现.评价
-    let 新定语 = 原实现.定语修饰 === undefined ? undefined : 更新小句(原实现.定语修饰, 补丁)
-    新论元表[角色] = Object.freeze({ ...原实现, 目标词: 新目标词, 评价: 新评价, 定语修饰: 新定语 })
-  }
-
-  let 新从句 =
-    小句.附属从句 === undefined
-      ? undefined
-      : Object.freeze(小句.附属从句.map((项) => Object.freeze({ 关系: 项.关系, 从句: 更新小句(项.从句, 补丁) })))
-
-  return Object.freeze({
-    ...小句,
-    信息结构,
-    谓词实现: Object.freeze(新谓词),
-    论元实现表: Object.freeze(新论元表),
-    附属从句: 新从句,
-  })
-}
-
-function 物化话语节点(节点: 话语节点, 补丁: 树节点补丁, 话步重映射: Map<互动话步节点, 互动话步节点>): 话语节点 {
-  let 包裹 = 补丁.修辞包裹表?.get(节点)
-  let 实际核心处理 = (目标: 话语节点): 话语节点 => {
-    switch (目标.类型) {
-      case '场景':
-        return Object.freeze({
-          ...目标,
-          语域: 补丁.场景语域表?.get(目标) ?? 目标.语域,
-          内容: 物化话语节点(目标.内容, 补丁, 话步重映射),
-        })
-      case '序列':
-        return Object.freeze({
-          ...目标,
-          子节点: Object.freeze(目标.子节点.map((子) => 物化话语节点(子, 补丁, 话步重映射))),
-        })
-      case '互动话步': {
-        let 话轮值 = 补丁.话步话轮表?.get(目标) ?? 目标.话轮
-        let 映射后话轮 =
-          话轮值 === undefined || 话轮值 === null
-            ? 话轮值
-            : Object.freeze({
-                ...话轮值,
-                回应目标: 话轮值.回应目标 === null ? null : (话步重映射.get(话轮值.回应目标) ?? 话轮值.回应目标),
-              })
-        let 新节点: 互动话步节点 = Object.freeze({
-          ...目标,
-          言语呈现: 补丁.话步呈现表?.get(目标) ?? 目标.言语呈现,
-          话轮: 映射后话轮,
-          内容: 物化话语节点(目标.内容, 补丁, 话步重映射),
-        })
-        话步重映射.set(目标, 新节点)
-        return 新节点
-      }
-      case '修辞复合':
-        return Object.freeze({
-          ...目标,
-          核心: 物化话语节点(目标.核心, 补丁, 话步重映射),
-          卫星列表: Object.freeze(
-            目标.卫星列表.map((卫星) =>
-              Object.freeze({ 关系: 卫星.关系, 节点: 物化话语节点(卫星.节点, 补丁, 话步重映射) }),
-            ),
-          ),
-        })
-      case '句子': {
-        let 基础句子 = 补丁.句子替换表?.get(目标) ?? 目标
-        return Object.freeze({
-          ...基础句子,
-          言语行为: 补丁.句子行为表?.get(目标) ?? 基础句子.言语行为,
-          礼貌策略: 补丁.句子礼貌表?.has(目标) === true ? 补丁.句子礼貌表.get(目标) : 基础句子.礼貌策略,
-          评价介入: 补丁.句子介入表?.get(目标) ?? 基础句子.评价介入,
-          韵律封装: 补丁.句子韵律表?.get(目标) ?? 基础句子.韵律封装,
-          小句列表: Object.freeze(基础句子.小句列表.map((小句) => 更新小句(小句, 补丁))),
-        })
-      }
-    }
-  }
-
-  if (包裹 !== undefined) {
-    return Object.freeze({
-      类型: '修辞复合',
-      核心: 实际核心处理(包裹.核心),
-      卫星列表: Object.freeze(
-        包裹.卫星列表.map((卫星) =>
-          Object.freeze({ 关系: 卫星.关系, 节点: 物化话语节点(卫星.节点, 补丁, 话步重映射) }),
-        ),
-      ),
-    })
-  }
-  return 实际核心处理(节点)
-}
-
-/** 合并流水线各分支产出的增量，并将节点补丁物化为一棵完整的新话语树。 */
-export function 合并写作IR(基础: 写作IR, 增量列表: readonly 写作IR增量[]): 写作IR {
-  let 发声者们 = 基础.发声者们
-  let 世界 = 基础.世界
-  let 叙事大纲 = 基础.叙事大纲
-  let 话语树 = 基础.话语树
-  let 本批已写发声者 = false
-  let 本批已写世界 = false
-  let 本批已写叙事大纲 = false
-  let 本批已写话语树 = false
-  let 补丁列表: Array<树节点补丁 | undefined> = []
-
-  for (let 增量 of 增量列表) {
-    if (增量.发声者们 !== undefined) {
-      if (本批已写发声者 && 发声者们 !== 增量.发声者们) throw new Error('「发声者们」被两个节点分别写入')
-      发声者们 = 增量.发声者们
-      本批已写发声者 = true
-    }
-    if (增量.世界 !== undefined) {
-      if (本批已写世界 && 世界 !== 增量.世界) throw new Error('「世界」被两个节点分别写入')
-      世界 = 增量.世界
-      本批已写世界 = true
-    }
-    if (增量.叙事大纲 !== undefined) {
-      if (本批已写叙事大纲 && 叙事大纲 !== 增量.叙事大纲) throw new Error('「叙事大纲」被两个节点分别写入')
-      叙事大纲 = 增量.叙事大纲
-      本批已写叙事大纲 = true
-    }
-    if (增量.话语树 !== undefined) {
-      if (本批已写话语树 && 话语树 !== 增量.话语树) throw new Error('「话语树」被两个节点分别写入')
-      话语树 = 增量.话语树
-      本批已写话语树 = true
-    }
-    if (增量.补丁 !== undefined) 补丁列表.push(增量.补丁)
-  }
-
-  let 汇总补丁 = 合并补丁(补丁列表)
-  if (话语树 !== undefined && Object.values(汇总补丁).some((值) => 值 !== undefined)) {
-    话语树 = 物化话语节点(话语树, 汇总补丁, new Map())
-  }
-
-  return Object.freeze({ ...基础, 发声者们, 世界, 叙事大纲, 话语树 })
+/** 判断事件“先”是否早于“后”。 */
+export function 判断事件先后(世界: 世界模型, 先: 事件, 后: 事件): boolean {
+  return 世界.事件先后关系.some((项) => 深度相等(项.先, 先) && 深度相等(项.后, 后))
 }
 
 /** 根据阅读阶段投影发声者敏感字段：说话方式仅对表达层可见。 */
@@ -548,8 +346,6 @@ export function 投影写作IR(ir: 写作IR, 读者: 中间表示读者): 写作
     let { 说话方式: _忽略, ...其余 } = 者
     return Object.freeze(其余)
   }
-  let 映射 = new Map<发声者, 发声者>()
-  for (let 者 of ir.发声者们) 映射.set(者, 脱敏(者))
 
   let 投影树 = (节点: 话语节点): 话语节点 => {
     switch (节点.类型) {
@@ -560,8 +356,8 @@ export function 投影写作IR(ir: 写作IR, 读者: 中间表示读者): 写作
       case '互动话步':
         return Object.freeze({
           ...节点,
-          发声者: 映射.get(节点.发声者) ?? 脱敏(节点.发声者),
-          听话人: 节点.听话人 === null ? null : (映射.get(节点.听话人) ?? 脱敏(节点.听话人)),
+          发声者: 脱敏(节点.发声者),
+          听话人: 节点.听话人 === null ? null : 脱敏(节点.听话人),
           内容: 投影树(节点.内容),
         })
       case '修辞复合':
@@ -577,7 +373,7 @@ export function 投影写作IR(ir: 写作IR, 读者: 中间表示读者): 写作
 
   return Object.freeze({
     ...ir,
-    发声者们: Object.freeze(ir.发声者们.map((者) => 映射.get(者) ?? 脱敏(者))),
+    发声者们: Object.freeze(ir.发声者们.map(脱敏)),
     话语树: ir.话语树 === undefined ? undefined : 投影树(ir.话语树),
   })
 }
@@ -618,4 +414,62 @@ export function 遍历话语树<T extends 话语节点>(根节点: 话语节点,
   }
   访问(根节点)
   return Object.freeze(结果)
+}
+
+export type 话语树更新器 = Readonly<{
+  场景?: (节点: 场景节点, 原节点: 场景节点) => 场景节点
+  互动话步?: (节点: 互动话步节点, 原节点: 互动话步节点) => 互动话步节点
+  句子?: (节点: 句子节点, 原节点: 句子节点) => 句子节点
+  小句?: (节点: 小句节点, 原节点: 小句节点) => 小句节点
+  任意节点?: (节点: 话语节点, 原节点: 话语节点) => 话语节点
+}>
+
+function 更新小句树(小句: 小句节点, 更新: (节点: 小句节点, 原节点: 小句节点) => 小句节点): 小句节点 {
+  let 新论元表: Partial<Record<题元角色, 论元实现>> = {}
+  for (let [角色, 实现] of Object.entries(小句.论元实现表) as Array<[题元角色, 论元实现 | undefined]>) {
+    if (实现 === undefined) continue
+    let 新定语 = 实现.定语修饰 === undefined ? undefined : 更新小句树(实现.定语修饰, 更新)
+    新论元表[角色] = 新定语 === 实现.定语修饰 ? 实现 : { ...实现, 定语修饰: 新定语 }
+  }
+  let 新从句 = 小句.附属从句?.map((项) => ({ ...项, 从句: 更新小句树(项.从句, 更新) }))
+  return 更新({ ...小句, 论元实现表: 新论元表, ...(新从句 === undefined ? {} : { 附属从句: 新从句 }) }, 小句)
+}
+
+/** 自底向上不可变更新话语树中的指定层级节点，返回全新的话语树。 */
+export function 更新话语树(根节点: 话语节点, 更新器: 话语树更新器): 话语节点 {
+  let 递归 = (节点: 话语节点): 话语节点 => {
+    let 更新后: 话语节点
+    switch (节点.类型) {
+      case '场景': {
+        let 场景节点值: 场景节点 = { ...节点, 内容: 递归(节点.内容) }
+        更新后 = 更新器.场景 !== undefined ? 更新器.场景(场景节点值, 节点) : 场景节点值
+        break
+      }
+      case '序列':
+        更新后 = { ...节点, 子节点: 节点.子节点.map(递归) }
+        break
+      case '互动话步': {
+        let 话步节点值: 互动话步节点 = { ...节点, 内容: 递归(节点.内容) }
+        更新后 = 更新器.互动话步 !== undefined ? 更新器.互动话步(话步节点值, 节点) : 话步节点值
+        break
+      }
+      case '修辞复合':
+        更新后 = {
+          ...节点,
+          核心: 递归(节点.核心),
+          卫星列表: 节点.卫星列表.map((项) => ({ ...项, 节点: 递归(项.节点) })),
+        }
+        break
+      case '句子': {
+        let 小句更新 = 更新器.小句
+        let 新小句列表 =
+          小句更新 !== undefined ? 节点.小句列表.map((小句) => 更新小句树(小句, 小句更新)) : 节点.小句列表
+        let 句子值: 句子节点 = 新小句列表 === 节点.小句列表 ? 节点 : { ...节点, 小句列表: 新小句列表 }
+        更新后 = 更新器.句子 !== undefined ? 更新器.句子(句子值, 节点) : 句子值
+        break
+      }
+    }
+    return 更新器.任意节点 !== undefined ? 更新器.任意节点(更新后, 节点) : 更新后
+  }
+  return 递归(根节点)
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { 句子节点, 言语行为 } from '../model/ir/ir.js'
+import { 更新话语树, type 句子节点, type 言语行为 } from '../model/ir/ir.js'
 import {
   流水线节点,
   type 模型调用器,
@@ -68,17 +68,14 @@ export class 言语行为节点 extends 流水线节点<言语行为参数> {
     return this.规划言语行为(输入, [])
   }
 
-  protected override 检查(输入: 节点输入, 产出: 节点产出): readonly string[] {
+  protected override 检查(_输入: 节点输入, 产出: 节点产出): readonly string[] {
     if (产出.形态 !== '中间表示') return ['产出形态必须为中间表示']
-    let ir = this.要求中间表示(输入)
-    if (ir.话语树 === undefined) return ['缺少话语树']
-    let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标句子 = this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者))
-    let 表 = 产出.增量.补丁?.句子行为表
-    if (表 === undefined) return ['未生成句子行为表']
+    if (产出.ir.话语树 === undefined) return ['缺少话语树']
+    let 发声者 = this.查找发声者(产出.ir.发声者们, this.参数.发声者名称)
+    let 目标句子 = this.收集话步句子(this.收集发声者话步(产出.ir.话语树, 发声者))
     let 问题: string[] = []
     for (let 句子 of 目标句子) {
-      let 行为 = 表.get(句子)
+      let 行为 = 句子.言语行为
       if (行为 === undefined) 问题.push('存在未标注言语行为的句子')
       else if (this.参数.允许行为列表.includes(行为.行为) === false) {
         问题.push(`言语行为「${行为.行为}」不在允许列表中`)
@@ -95,9 +92,10 @@ export class 言语行为节点 extends 流水线节点<言语行为参数> {
     let ir = this.要求中间表示(输入)
     if (ir.话语树 === undefined) throw new Error('言语行为节点缺少话语树')
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标句子 = this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者))
+    let 话语树 = ir.话语树
+    let 目标句子 = this.收集话步句子(this.收集发声者话步(话语树, 发声者))
     let 句子行为表 = new Map<句子节点, 言语行为>()
-    if (目标句子.length === 0) return { 形态: '中间表示', 增量: { 补丁: { 句子行为表 } } }
+    if (目标句子.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(目标句子, 'S')
     let 提示 = [
@@ -124,7 +122,10 @@ export class 言语行为节点 extends 流水线节点<言语行为参数> {
       }),
     )
 
-    return { 形态: '中间表示', 增量: { 补丁: { 句子行为表 } } }
+    let 新话语树 = 更新话语树(话语树, {
+      句子: (句子, 原节点) => ({ ...句子, 言语行为: 句子行为表.get(原节点) ?? 句子.言语行为 }),
+    })
+    return { 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } }
   }
 
   private 转换言语行为(项: z.infer<typeof 言语行为决策Schema>['句子决策'][number]): 言语行为 {

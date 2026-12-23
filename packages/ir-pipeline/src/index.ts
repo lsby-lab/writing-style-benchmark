@@ -1,5 +1,7 @@
-export { 合并写作IR, 投影写作IR, 获得命题语义, 遍历话语树 } from './model/ir/ir.js'
-export type { 写作IR, 写作IR增量, 写作层, 发声者, 话语节点 } from './model/ir/ir.js'
+export { 判断事件先后, 判断范围先后, 判断范围包含, 投影写作IR, 获得命题语义, 遍历话语树 } from './model/ir/ir.js'
+export type { 写作IR, 写作层, 发声者, 话语节点 } from './model/ir/ir.js'
+export { 三方合并JSON, 合并并裁决JSON, 深度相等, 深拷贝 } from './model/ir/json-merge.js'
+export type { 冲突裁决, 冲突裁决器, 合并冲突 } from './model/ir/json-merge.js'
 export { 流水线节点 } from './model/pipeline/pipeline-node.js'
 export type {
   模型调用器,

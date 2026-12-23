@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { 信息结构, 小句节点 } from '../model/ir/ir.js'
+import { 更新话语树, type 信息结构, type 小句节点 } from '../model/ir/ir.js'
 import {
   流水线节点,
   type 模型调用器,
@@ -65,18 +65,15 @@ export class 信息结构节点 extends 流水线节点<信息结构参数> {
     return this.规划信息结构(输入, [])
   }
 
-  protected override 检查(输入: 节点输入, 产出: 节点产出): readonly string[] {
+  protected override 检查(_输入: 节点输入, 产出: 节点产出): readonly string[] {
     if (产出.形态 !== '中间表示') return ['产出形态必须为中间表示']
-    let ir = this.要求中间表示(输入)
-    if (ir.话语树 === undefined) return ['缺少话语树']
-    let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标小句 = this.收集句子小句(this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者)))
-    let 表 = 产出.增量.补丁?.小句信息结构表
-    if (表 === undefined) return ['未生成小句信息结构表']
+    if (产出.ir.话语树 === undefined) return ['缺少话语树']
+    let 发声者 = this.查找发声者(产出.ir.发声者们, this.参数.发声者名称)
+    let 目标小句 = this.收集句子小句(this.收集话步句子(this.收集发声者话步(产出.ir.话语树, 发声者)))
 
     let 问题: string[] = []
     for (let 小句 of 目标小句) {
-      let 项 = 表.get(小句)
+      let 项 = 小句.信息结构
       if (项 === undefined) {
         问题.push('存在未标注信息结构的小句')
         continue
@@ -95,9 +92,10 @@ export class 信息结构节点 extends 流水线节点<信息结构参数> {
     let ir = this.要求中间表示(输入)
     if (ir.话语树 === undefined) throw new Error('信息结构节点缺少话语树')
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标小句 = this.收集句子小句(this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者)))
+    let 话语树 = ir.话语树
+    let 目标小句 = this.收集句子小句(this.收集话步句子(this.收集发声者话步(话语树, 发声者)))
     let 小句信息结构表 = new Map<小句节点, 信息结构>()
-    if (目标小句.length === 0) return { 形态: '中间表示', 增量: { 补丁: { 小句信息结构表 } } }
+    if (目标小句.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(目标小句, 'C')
     let 提示 = [
@@ -133,6 +131,9 @@ export class 信息结构节点 extends 流水线节点<信息结构参数> {
       }),
     )
 
-    return { 形态: '中间表示', 增量: { 补丁: { 小句信息结构表 } } }
+    let 新话语树 = 更新话语树(话语树, {
+      小句: (小句, 原节点) => ({ ...小句, 信息结构: 小句信息结构表.get(原节点) ?? 小句.信息结构 }),
+    })
+    return { 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } }
   }
 }

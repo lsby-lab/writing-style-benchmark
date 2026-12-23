@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { 获得命题语义, type 小句节点, type 话语实体 } from '../model/ir/ir.js'
+import { 更新话语树, 获得命题语义, type 小句节点, type 论元实现, type 题元角色 } from '../model/ir/ir.js'
 import {
   流水线节点,
   type 模型调用器,
@@ -64,15 +64,9 @@ export class 词汇映射节点 extends 流水线节点<词汇映射参数> {
     return this.规划词汇(输入, [])
   }
 
-  protected override 检查(输入: 节点输入, 产出: 节点产出): readonly string[] {
+  protected override 检查(_输入: 节点输入, 产出: 节点产出): readonly string[] {
     if (产出.形态 !== '中间表示') return ['产出形态必须为中间表示']
-    let ir = this.要求中间表示(输入)
-    if (ir.话语树 === undefined) return ['缺少话语树']
-    let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标小句 = this.收集句子小句(this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者)))
-    let 表 = 产出.增量.补丁?.小句词汇表
-    if (表 === undefined) return ['未生成小句词汇表']
-    return 目标小句.some((小句) => 表.has(小句) === false) ? ['存在未完成词汇映射的小句'] : []
+    return 产出.ir.话语树 === undefined ? ['缺少话语树'] : []
   }
 
   protected override async 修复(输入: 节点输入, _上次产出: 节点产出, 问题列表: readonly string[]): Promise<节点产出> {
@@ -83,12 +77,10 @@ export class 词汇映射节点 extends 流水线节点<词汇映射参数> {
     let ir = this.要求中间表示(输入)
     if (ir.话语树 === undefined) throw new Error('词汇映射节点缺少话语树')
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标小句 = this.收集句子小句(this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者)))
-    let 小句词汇表 = new Map<
-      小句节点,
-      Readonly<{ 谓词目标词: string | null; 论元词表: ReadonlyMap<话语实体, string> }>
-    >()
-    if (目标小句.length === 0) return { 形态: '中间表示', 增量: { 补丁: { 小句词汇表 } } }
+    let 话语树 = ir.话语树
+    let 目标小句 = this.收集句子小句(this.收集话步句子(this.收集发声者话步(话语树, 发声者)))
+    let 小句词汇表 = new Map<小句节点, Readonly<{ 谓词目标词: string | null; 论元词表: ReadonlyMap<string, string> }>>()
+    if (目标小句.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(目标小句, 'C')
     let 提示 = [
@@ -116,17 +108,29 @@ export class 词汇映射节点 extends 流水线节点<词汇映射参数> {
         for (let 项 of 决策.小句决策) {
           let 小句 = 编号表.编号到节点.get(项.小句编号)
           if (小句 === undefined) throw new Error(`未知小句编号：${项.小句编号}`)
-          let 论元词表 = new Map<话语实体, string>()
+          let 论元词表 = new Map<string, string>()
           for (let 替换 of 项.实体词替换) {
-            let 匹配 = Object.values(小句.论元实现表).find((实现) => 实现.实体.概念原型 === 替换.原概念)?.实体
-            if (匹配 !== undefined) 论元词表.set(匹配, 替换.目标词)
+            论元词表.set(替换.原概念, 替换.目标词)
           }
-          小句词汇表.set(小句, Object.freeze({ 谓词目标词: 项.谓词目标词, 论元词表 }))
+          小句词汇表.set(小句, { 谓词目标词: 项.谓词目标词, 论元词表 })
         }
         return 小句词汇表
       }),
     )
 
-    return { 形态: '中间表示', 增量: { 补丁: { 小句词汇表 } } }
+    let 新话语树 = 更新话语树(话语树, {
+      小句: (小句, 原节点) => {
+        let 词汇 = 小句词汇表.get(原节点)
+        if (词汇 === undefined) return 小句
+        let 新论元表: Partial<Record<题元角色, 论元实现>> = {}
+        for (let [角色, 实现] of Object.entries(小句.论元实现表) as Array<[题元角色, 论元实现 | undefined]>) {
+          if (实现 === undefined) continue
+          let 目标词 = 词汇.论元词表.get(实现.实体.概念原型) ?? 实现.目标词
+          新论元表[角色] = { ...实现, 目标词 }
+        }
+        return { ...小句, 谓词实现: { ...小句.谓词实现, 目标词: 词汇.谓词目标词 }, 论元实现表: 新论元表 }
+      },
+    })
+    return { 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } }
   }
 }

@@ -1,5 +1,8 @@
 import { z } from 'zod'
 import {
+  判断事件先后,
+  判断范围先后,
+  判断范围包含,
   获得命题语义,
   type 世界模型,
   type 事件,
@@ -90,7 +93,7 @@ export class 叙事大纲节点 extends 流水线节点<叙事大纲参数> {
 
   protected override 检查(_输入: 节点输入, 产出: 节点产出): readonly string[] {
     if (产出.形态 !== '中间表示') return ['产出形态必须为中间表示']
-    return 产出.增量.叙事大纲 === undefined ? ['未生成叙事大纲'] : []
+    return 产出.ir.叙事大纲 === undefined ? ['未生成叙事大纲'] : []
   }
 
   protected override async 修复(输入: 节点输入, _上次产出: 节点产出, 问题列表: readonly string[]): Promise<节点产出> {
@@ -150,7 +153,7 @@ export class 叙事大纲节点 extends 流水线节点<叙事大纲参数> {
       大纲输出Schema.transform((数据) => this.水合大纲(世界, { 实体表, 范围表, 事件表, 命题表 }, 数据)),
     )
 
-    return { 形态: '中间表示', 增量: { 叙事大纲 } }
+    return { 形态: '中间表示', ir: { ...ir, 叙事大纲 } }
   }
 
   private 水合大纲(
@@ -316,15 +319,15 @@ export class 叙事大纲节点 extends 流水线节点<叙事大纲参数> {
   }
 
   private 范围包含(世界: 世界模型, 外: 时间范围, 内: 时间范围): boolean {
-    return 外 === 内 || 世界.范围包含传递.get(外)?.has(内) === true
+    return 判断范围包含(世界, 外, 内)
   }
 
   private 范围先于(世界: 世界模型, 先: 时间范围, 后: 时间范围): boolean {
-    return 世界.范围先后传递.get(先)?.has(后) === true
+    return 判断范围先后(世界, 先, 后)
   }
 
   private 事件先于(世界: 世界模型, 先: 事件, 后: 事件): boolean {
-    return 世界.事件先后传递.get(先)?.has(后) === true
+    return 判断事件先后(世界, 先, 后)
   }
 
   private 获得命题时间范围(命题: 原子命题): 时间范围 | null {

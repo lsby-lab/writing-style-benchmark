@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { 句子节点, 礼貌策略 } from '../model/ir/ir.js'
+import { 更新话语树, type 句子节点, type 礼貌策略 } from '../model/ir/ir.js'
 import {
   流水线节点,
   type 模型调用器,
@@ -65,15 +65,12 @@ export class 礼貌策略节点 extends 流水线节点<礼貌策略参数> {
     return this.规划礼貌(输入, [])
   }
 
-  protected override 检查(输入: 节点输入, 产出: 节点产出): readonly string[] {
+  protected override 检查(_输入: 节点输入, 产出: 节点产出): readonly string[] {
     if (产出.形态 !== '中间表示') return ['产出形态必须为中间表示']
-    let ir = this.要求中间表示(输入)
-    if (ir.话语树 === undefined) return ['缺少话语树']
-    let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标句子 = this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者))
-    let 表 = 产出.增量.补丁?.句子礼貌表
-    if (表 === undefined) return ['未生成句子礼貌表']
-    return 目标句子.some((句子) => 表.has(句子) === false) ? ['存在未标注礼貌策略的句子'] : []
+    if (产出.ir.话语树 === undefined) return ['缺少话语树']
+    let 发声者 = this.查找发声者(产出.ir.发声者们, this.参数.发声者名称)
+    let 目标句子 = this.收集话步句子(this.收集发声者话步(产出.ir.话语树, 发声者))
+    return 目标句子.some((句子) => 句子.礼貌策略 === undefined) ? ['存在未标注礼貌策略的句子'] : []
   }
 
   protected override async 修复(输入: 节点输入, _上次产出: 节点产出, 问题列表: readonly string[]): Promise<节点产出> {
@@ -84,9 +81,10 @@ export class 礼貌策略节点 extends 流水线节点<礼貌策略参数> {
     let ir = this.要求中间表示(输入)
     if (ir.话语树 === undefined) throw new Error('礼貌策略节点缺少话语树')
     let 发声者 = this.查找发声者(ir.发声者们, this.参数.发声者名称)
-    let 目标句子 = this.收集话步句子(this.收集发声者话步(ir.话语树, 发声者))
+    let 话语树 = ir.话语树
+    let 目标句子 = this.收集话步句子(this.收集发声者话步(话语树, 发声者))
     let 句子礼貌表 = new Map<句子节点, 礼貌策略>()
-    if (目标句子.length === 0) return { 形态: '中间表示', 增量: { 补丁: { 句子礼貌表 } } }
+    if (目标句子.length === 0) return { 形态: '中间表示', ir }
 
     let 编号表 = 建立编号表(目标句子, 'S')
     let 提示 = [
@@ -113,6 +111,9 @@ export class 礼貌策略节点 extends 流水线节点<礼貌策略参数> {
       }),
     )
 
-    return { 形态: '中间表示', 增量: { 补丁: { 句子礼貌表 } } }
+    let 新话语树 = 更新话语树(话语树, {
+      句子: (句子, 原节点) => ({ ...句子, 礼貌策略: 句子礼貌表.get(原节点) ?? 句子.礼貌策略 }),
+    })
+    return { 形态: '中间表示', ir: { ...ir, 话语树: 新话语树 } }
   }
 }

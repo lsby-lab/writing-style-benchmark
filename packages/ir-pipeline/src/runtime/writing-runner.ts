@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { 写作IR } from '../model/ir/ir.js'
+import type { 冲突裁决, 冲突裁决器, 合并冲突 } from '../model/ir/json-merge.js'
 import type { 流水线 } from '../model/pipeline/pipeline.js'
 import { JSON模型调用器, type 模型调用记录, type 模型连接参数 } from './json-model-caller.js'
 import { 节点注册表 } from './node-registry.js'
@@ -21,6 +22,18 @@ let 质检结果Schema = z
   .object({
     是否搭配: z.boolean().describe('产出的文章是否与用户最初布置的写作任务在内容、口吻、人设与要求上相符'),
     修改意见: z.array(z.string().trim().min(1)).describe('若不搭配，列出具体的修改建议；搭配时填 []'),
+  })
+  .strict()
+
+let 冲突裁决Schema = z
+  .object({
+    裁决列表: z.array(
+      z.union([
+        z.object({ 路径文本: z.string(), 决策: z.literal('取甲') }).strict(),
+        z.object({ 路径文本: z.string(), 决策: z.literal('取乙') }).strict(),
+        z.object({ 路径文本: z.string(), 决策: z.literal('自定义'), 自定义值: z.unknown() }).strict(),
+      ]),
+    ),
   })
   .strict()
 
@@ -69,10 +82,11 @@ export class 写作运行器 {
     })
 
     let 规划器 = new 流水线规划器(this.注册表, 规划模型, 节点模型)
+    let 裁决器 = this.创建冲突裁决器(质检模型, 输出日志)
     输出日志('[流水线] 开始规划首轮流水线')
     let 首轮流水线 = await 规划器.规划首轮流水线(任务)
     输出日志(`[流水线] 首轮规划完成（共 ${String(首轮流水线.获得拓扑序().length)} 个节点），开始执行`)
-    let { 正文, 渲染前IR } = await this.执行并取唯一文本(首轮流水线, { 形态: '自然语言', 文本: 任务 })
+    let { 正文, 渲染前IR } = await this.执行并取唯一文本(首轮流水线, { 形态: '自然语言', 文本: 任务 }, 裁决器)
 
     let 质检修复次数 = 0
     for (let 轮 = 0; 轮 < this.选项.最多质检修复轮数; 轮++) {
@@ -89,7 +103,7 @@ export class 写作运行器 {
         渲染前IR,
         修改意见: 质检.修改意见.length > 0 ? 质检.修改意见 : ['产出文章与原始任务要求不够贴合，请优化表达与成文'],
       })
-      let 修复结果 = await this.执行并取唯一文本(修复流水线, { 形态: '中间表示', ir: 渲染前IR })
+      let 修复结果 = await this.执行并取唯一文本(修复流水线, { 形态: '中间表示', ir: 渲染前IR }, 裁决器)
       正文 = 修复结果.正文
       渲染前IR = 修复结果.渲染前IR
       质检修复次数++
@@ -101,11 +115,34 @@ export class 写作运行器 {
     return { 正文, 最终IR: 渲染前IR, 质检修复次数, 调用记录: Object.freeze(调用记录), 总耗时毫秒 }
   }
 
+  private 创建冲突裁决器(模型: JSON模型调用器, 输出日志: (信息: string) => void): 冲突裁决器 {
+    return async (冲突列表: readonly 合并冲突[]): Promise<readonly 冲突裁决[]> => {
+      输出日志(`[流水线] 分支汇合发现 ${String(冲突列表.length)} 处写入冲突，调用 AI 局部裁决`)
+      let 结果 = await 模型.调用JSON(
+        '合并冲突裁决',
+        '你是写作中间表示（IR）的三方合并冲突裁决员。请针对每一条冲突路径，比较基线值、甲值和乙值，仅输出裁决方案（取甲、取乙或给出融合后的自定义值），不要输出整棵树。',
+        [
+          '## 冲突列表',
+          JSON.stringify(
+            冲突列表.map((项) => ({ 路径文本: 项.路径文本, 基线值: 项.基线值, 甲值: 项.甲值, 乙值: 项.乙值 })),
+            null,
+            2,
+          ),
+          '',
+          `严格 JSON 协议：${JSON.stringify(z.toJSONSchema(冲突裁决Schema))}`,
+        ].join('\n'),
+        冲突裁决Schema,
+      )
+      return 结果.裁决列表
+    }
+  }
+
   private async 执行并取唯一文本(
     流水线实例: 流水线,
     输入: { 形态: '自然语言'; 文本: string } | { 形态: '中间表示'; ir: 写作IR },
+    裁决器: 冲突裁决器,
   ): Promise<{ 正文: string; 渲染前IR: 写作IR | null }> {
-    let 结果 = await 流水线实例.执行(输入)
+    let 结果 = await 流水线实例.执行(输入, 裁决器)
     let 出口们 = 流水线实例.获得出口节点名列表()
     let 唯一出口 = 出口们[0]
     let 产出 = 唯一出口 === undefined ? undefined : 结果.出口产出表.get(唯一出口)
