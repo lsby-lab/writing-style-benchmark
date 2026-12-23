@@ -25,8 +25,12 @@
       "pnpm --filter @lsby/writing-style-benchmark-ir-pipeline exec eslint --fix",
       "prettier --write"
     ],
-    "packages/benchmark/{src,tests}/**/*.ts": [
-      "pnpm --filter @lsby/writing-style-benchmark exec eslint --fix",
+    "packages/benchmark-injection/{src,tests}/**/*.ts": [
+      "pnpm --filter @lsby/writing-style-benchmark-injection exec eslint --fix",
+      "prettier --write"
+    ],
+    "packages/benchmark-active/{src,tests}/**/*.ts": [
+      "pnpm --filter @lsby/writing-style-benchmark-active exec eslint --fix",
       "prettier --write"
     ]
   },
