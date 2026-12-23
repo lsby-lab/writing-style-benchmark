@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { 写作IR } from '../model/ir/ir.js'
 import type { 冲突裁决, 冲突裁决器, 合并冲突 } from '../model/ir/json-merge.js'
 import type { 流水线, 流水线初始输入, 流水线执行回调, 流水线边, 节点完成记录 } from '../model/pipeline/pipeline.js'
-import { JSON模型调用器, type 模型对话会话, type 模型对话记录, type 模型连接参数 } from './json-model-caller.js'
+import { JSON模型调用器, type 模型对话会话, type 模型对话记录, type 模型来源 } from './json-model-caller.js'
 import { 节点注册表 } from './node-registry.js'
 import { 流水线规划器 } from './pipeline-planner.js'
 
@@ -69,24 +69,24 @@ export type 上次写作 = Pick<写作运行结果, '正文' | '最终IR'>
 
 /**
  * 写作运行器是整套受控写作系统的顶层编排入口。
- * 里面组合了模型连接参数与各步温度、重试次数配置。
+ * 里面组合了模型来源（模型接口，或由调用方逐步作答）与各步温度、重试次数配置。
  * 可以通过它让 AI 按用户的话规划流水线并执行得到正文；带上上一次的结果，就能接着提意见修改。
  */
 export class 写作运行器 {
-  private readonly 连接: 模型连接参数
+  private readonly 来源: 模型来源
   private readonly 选项: z.output<typeof 运行选项Schema>
   private readonly 注册表 = new 节点注册表()
 
-  public constructor(连接: 模型连接参数, 选项?: 写作运行选项) {
-    this.连接 = 连接
+  public constructor(来源: 模型来源, 选项?: 写作运行选项) {
+    this.来源 = 来源
     this.选项 = 运行选项Schema.parse(选项 ?? {})
   }
 
   public async 运行(任务: string, 进度回调?: (快照: 写作进度快照) => void, 上次?: 上次写作): Promise<写作运行结果> {
     if (任务.trim() === '') throw new Error('写作任务不能为空')
     let 开始 = Date.now()
-    let 输出日志 = this.连接.日志 ?? ((信息: string): void => console.error(信息))
-    let 共享客户端 = JSON模型调用器.创建客户端(this.连接)
+    let 输出日志 = this.来源.日志 ?? ((信息: string): void => console.error(信息))
+    let 共享客户端 = '作答' in this.来源 ? undefined : JSON模型调用器.创建客户端(this.来源)
     let 下一个序号 = 1
     let 分配序号 = (): number => 下一个序号++
     let 全部对话 = new Map<number, 模型对话记录>()
@@ -141,7 +141,7 @@ export class 写作运行器 {
     }
 
     let 创建模型 = (温度: number, 共享会话?: 模型对话会话): JSON模型调用器 =>
-      new JSON模型调用器(this.连接, {
+      new JSON模型调用器(this.来源, {
         温度,
         最多轮次: this.选项.每步最多尝试,
         客户端: 共享客户端,

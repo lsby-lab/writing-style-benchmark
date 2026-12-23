@@ -39,7 +39,15 @@ export { 言语呈现节点 } from './pipeline-node/speech-presentation-node.js'
 export { 话轮节点 } from './pipeline-node/turn-taking-node.js'
 export { 话步规划节点 } from './pipeline-node/utterance-plan-node.js'
 export { JSON模型调用器, 模型校验失败 } from './runtime/json-model-caller.js'
-export type { 对话消息, 模型对话会话, 模型对话记录, 模型连接参数 } from './runtime/json-model-caller.js'
+export type {
+  作答请求,
+  外部作答,
+  对话消息,
+  模型对话会话,
+  模型对话记录,
+  模型来源,
+  模型连接参数,
+} from './runtime/json-model-caller.js'
 export { 节点注册表 } from './runtime/node-registry.js'
 export type { 节点登记项 } from './runtime/node-registry.js'
 export { 流水线规划器 } from './runtime/pipeline-planner.js'
