@@ -1,26 +1,34 @@
-import { 导出写作IR快照, type 写作IR } from './model/ir/ir.js'
-import { 规划错误 } from './model/ir/plan-errors.js'
-import type { 发声者, 发声者类别 } from './model/ir/speaker.js'
-import type { 节点传输数据, 边传输数据 } from './model/pipeline/pipeline-graph.js'
-import { 全部理论定义 } from './model/pipeline/theory-registry.js'
-import { 写作运行器, type 修复记录, type 写作结果, type 写作选项 } from './model/pipeline/writing-runner.js'
-import { 渲染参数Schema, type 渲染参数 } from './model/render/render-params.js'
-import { 模型校验失败, type 模型调用记录, type 模型连接参数 } from './model/runtime/json-model-caller.js'
-import type { 理论标识, 理论说明书 } from './model/theories/type/theory-types.js'
-
-export { 全部理论定义, 写作运行器, 导出写作IR快照, 模型校验失败, 渲染参数Schema, 规划错误 }
+export { 合并写作IR, 投影写作IR, 获得命题语义, 遍历话语树 } from './model/ir/ir.js'
+export type { 写作IR, 写作IR增量, 写作层, 发声者, 话语节点 } from './model/ir/ir.js'
+export { 流水线节点 } from './model/pipeline/pipeline-node.js'
 export type {
-  修复记录,
-  写作IR,
-  写作结果,
-  写作选项,
-  发声者,
-  发声者类别,
-  模型调用记录,
-  模型连接参数,
-  渲染参数,
-  理论标识,
-  理论说明书,
-  节点传输数据,
-  边传输数据,
-}
+  模型调用器,
+  模型调用选项,
+  节点产出,
+  节点端口声明,
+  节点说明书,
+  节点输入,
+} from './model/pipeline/pipeline-node.js'
+export { 流水线 } from './model/pipeline/pipeline.js'
+export type { 流水线执行结果, 流水线节点条目, 流水线边 } from './model/pipeline/pipeline.js'
+export { 评价策略节点 } from './pipeline-node/appraisal-node.js'
+export { 内容构建节点 } from './pipeline-node/content-node.js'
+export { 信息结构节点 } from './pipeline-node/information-structure-node.js'
+export { 信息裁剪节点 } from './pipeline-node/information-trimming-node.js'
+export { 词汇映射节点 } from './pipeline-node/lexical-mapping-node.js'
+export { 叙事结构节点 } from './pipeline-node/narrative-structure-node.js'
+export { 礼貌策略节点 } from './pipeline-node/politeness-node.js'
+export { 韵律封装节点 } from './pipeline-node/prosody-node.js'
+export { 语域节点 } from './pipeline-node/register-node.js'
+export { 成文渲染节点 } from './pipeline-node/render-node.js'
+export { 修辞扩展节点 } from './pipeline-node/rhetorical-expansion-node.js'
+export { 言语行为节点 } from './pipeline-node/speech-act-node.js'
+export { 言语呈现节点 } from './pipeline-node/speech-presentation-node.js'
+export { 话轮节点 } from './pipeline-node/turn-taking-node.js'
+export { JSON模型调用器, 模型校验失败 } from './runtime/json-model-caller.js'
+export type { 模型调用记录, 模型连接参数 } from './runtime/json-model-caller.js'
+export { 节点注册表 } from './runtime/node-registry.js'
+export type { 节点登记项 } from './runtime/node-registry.js'
+export { 流水线规划器 } from './runtime/pipeline-planner.js'
+export { 写作运行器 } from './runtime/writing-runner.js'
+export type { 写作运行结果, 写作运行选项 } from './runtime/writing-runner.js'

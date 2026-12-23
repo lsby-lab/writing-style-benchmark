@@ -66,8 +66,8 @@ importers:
         specifier: ^3.15.0
         version: 3.15.0
       openai:
-        specifier: ^4.104.0
-        version: 4.104.0(zod@4.6.7)
+        specifier: ^5.23.2
+        version: 5.23.2(zod@4.6.7)
       zod:
         specifier: ^4.1.0
         version: 4.6.7
@@ -117,15 +117,15 @@ importers:
 
   packages/ir-pipeline:
     dependencies:
+      '@lsby/ai-call':
+        specifier: ^0.2.0
+        version: 0.2.0(openai@5.23.2(zod@4.6.7))
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
-      jsonrepair:
-        specifier: ^3.15.0
-        version: 3.15.0
       openai:
-        specifier: ^4.104.0
-        version: 4.104.0(zod@4.6.7)
+        specifier: ^5.23.2
+        version: 5.23.2(zod@4.6.7)
       zod:
         specifier: ^4.1.0
         version: 4.6.7
@@ -134,11 +134,11 @@ importers:
         specifier: ^4.7.0
         version: 4.7.0(prettier@3.7.4)
       '@lsby/eslint-config':
-        specifier: ^0.5.6
-        version: 0.5.6(@lsby/eslint-plugin@0.2.1(eslint@9.39.2))(@types/eslint@9.6.1)(eslint-config-prettier@10.1.8(eslint@9.39.2))(eslint-plugin-jsdoc@62.0.0(eslint@9.39.2))(eslint-plugin-sort-class-members@1.21.0(eslint@9.39.2))(eslint@9.39.2)(typescript-eslint@8.52.0(eslint@9.39.2)(typescript@5.9.3))(typescript@5.9.3)
+        specifier: ^0.5.8
+        version: 0.5.8(@lsby/eslint-plugin@0.2.2(eslint@9.39.2))(@types/eslint@9.6.1)(eslint-config-prettier@10.1.8(eslint@9.39.2))(eslint-plugin-jsdoc@62.0.0(eslint@9.39.2))(eslint-plugin-sort-class-members@1.21.0(eslint@9.39.2))(eslint@9.39.2)(typescript-eslint@8.52.0(eslint@9.39.2)(typescript@5.9.3))(typescript@5.9.3)
       '@lsby/eslint-plugin':
-        specifier: ^0.2.1
-        version: 0.2.1(eslint@9.39.2)
+        specifier: ^0.2.2
+        version: 0.2.2(eslint@9.39.2)
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
@@ -628,6 +628,12 @@ packages:
     resolution: {integrity: sha512-QAfC0vQ/Wgu8LptV5kgXUg9BpNEpulMaNG5M26CsomAOmcKlD/0Asaa3+xwrbujdvfHgqNo1guK0vHzAQuAJgw==}
     engines: {node: '>=20'}
 
+  '@lsby/ai-call@0.2.0':
+    resolution: {integrity: sha512-60Vo7N88aXMrrOrQjgoiiRol7XeWX2zwarBmTfIQbebDuNTMn0rmKR+Nm9QzvwBV1wXgTv7xB5hGADGRl6y2rg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      openai: ^5.23.2
+
   '@lsby/eslint-config@0.5.6':
     resolution: {integrity: sha512-Z22ayQlJikGoHvM/uOW9SyvqO+NFg/phg6UPTfeHDDS3LTUQ+mEscH1J2E1SlOUS1GAe/dZ/ixNVE4s1OhMM9Q==}
     peerDependencies:
@@ -640,8 +646,25 @@ packages:
       typescript: ^5.9.3
       typescript-eslint: ^8.52.0
 
+  '@lsby/eslint-config@0.5.8':
+    resolution: {integrity: sha512-/6HqsxIEyaT34W8taMEXa0DrgaRSBCcRcfZ3Quwd4EugUxa+yk74YGTUfxFCnOgCf3KqxpIPHTAyb8jlbZZziA==}
+    peerDependencies:
+      '@lsby/eslint-plugin': ^0.2.2
+      '@types/eslint': ^9.6.1
+      eslint: ^9.39.2
+      eslint-config-prettier: ^10.1.8
+      eslint-plugin-jsdoc: ^62.0.0
+      eslint-plugin-sort-class-members: ^1.21.0
+      typescript: ^5.9.3
+      typescript-eslint: ^8.52.0
+
   '@lsby/eslint-plugin@0.2.1':
     resolution: {integrity: sha512-ctSC0hVlp3JT1aU8v6CymzCsbBJGciHi7VvJen6/kIDu9lLb43B5wJAtADirvqbLFztP5efIQgt93+VRYcaTQw==}
+    peerDependencies:
+      eslint: ^9.39.2
+
+  '@lsby/eslint-plugin@0.2.2':
+    resolution: {integrity: sha512-1SS12QfJxKzqsuGaPQS6ang/mPHeMp2s8vyK9x4PVYhM7vnNpEOf+brlQSfDbYh2BQPdhOCJb3Bl0/05IoIAqA==}
     peerDependencies:
       eslint: ^9.39.2
 
@@ -1536,6 +1559,18 @@ packages:
       zod:
         optional: true
 
+  openai@5.23.2:
+    resolution: {integrity: sha512-MQBzmTulj+MM5O8SKEk/gL8a7s5mktS9zUtAkU257WjvobGc9nKcBuVwjyEEcb9SI8a8Y2G/mzn3vm9n1Jlleg==}
+    hasBin: true
+    peerDependencies:
+      ws: ^8.18.0
+      zod: ^3.23.8
+    peerDependenciesMeta:
+      ws:
+        optional: true
+      zod:
+        optional: true
+
   optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
     engines: {node: '>= 0.8.0'}
@@ -2193,6 +2228,12 @@ snapshots:
       - encoding
       - ws
 
+  '@lsby/ai-call@0.2.0(openai@5.23.2(zod@4.6.7))':
+    dependencies:
+      jsonrepair: 3.15.0
+      openai: 5.23.2(zod@4.6.7)
+      zod: 4.6.7
+
   '@lsby/eslint-config@0.5.6(@lsby/eslint-plugin@0.2.1(eslint@9.39.2))(@types/eslint@9.6.1)(eslint-config-prettier@10.1.8(eslint@9.39.2))(eslint-plugin-jsdoc@62.0.0(eslint@9.39.2))(eslint-plugin-sort-class-members@1.21.0(eslint@9.39.2))(eslint@9.39.2)(typescript-eslint@8.52.0(eslint@9.39.2)(typescript@5.9.3))(typescript@5.9.3)':
     dependencies:
       '@lsby/eslint-plugin': 0.2.1(eslint@9.39.2)
@@ -2204,7 +2245,22 @@ snapshots:
       typescript: 5.9.3
       typescript-eslint: 8.52.0(eslint@9.39.2)(typescript@5.9.3)
 
+  '@lsby/eslint-config@0.5.8(@lsby/eslint-plugin@0.2.2(eslint@9.39.2))(@types/eslint@9.6.1)(eslint-config-prettier@10.1.8(eslint@9.39.2))(eslint-plugin-jsdoc@62.0.0(eslint@9.39.2))(eslint-plugin-sort-class-members@1.21.0(eslint@9.39.2))(eslint@9.39.2)(typescript-eslint@8.52.0(eslint@9.39.2)(typescript@5.9.3))(typescript@5.9.3)':
+    dependencies:
+      '@lsby/eslint-plugin': 0.2.2(eslint@9.39.2)
+      '@types/eslint': 9.6.1
+      eslint: 9.39.2
+      eslint-config-prettier: 10.1.8(eslint@9.39.2)
+      eslint-plugin-jsdoc: 62.0.0(eslint@9.39.2)
+      eslint-plugin-sort-class-members: 1.21.0(eslint@9.39.2)
+      typescript: 5.9.3
+      typescript-eslint: 8.52.0(eslint@9.39.2)(typescript@5.9.3)
+
   '@lsby/eslint-plugin@0.2.1(eslint@9.39.2)':
+    dependencies:
+      eslint: 9.39.2
+
+  '@lsby/eslint-plugin@0.2.2(eslint@9.39.2)':
     dependencies:
       eslint: 9.39.2
 
@@ -3111,19 +3167,9 @@ snapshots:
     transitivePeerDependencies:
       - encoding
 
-  openai@4.104.0(zod@4.6.7):
-    dependencies:
-      '@types/node': 18.19.130
-      '@types/node-fetch': 2.6.13
-      abort-controller: 3.0.0
-      agentkeepalive: 4.6.0
-      form-data-encoder: 1.7.2
-      formdata-node: 4.4.1
-      node-fetch: 2.7.0
+  openai@5.23.2(zod@4.6.7):
     optionalDependencies:
       zod: 4.6.7
-    transitivePeerDependencies:
-      - encoding
 
   optionator@0.9.4:
     dependencies:

@@ -2,7 +2,7 @@ import { 基准运行入口 } from '../../../base/prompt-based.js'
 import { 作者 } from '../../../engine/data/authors.js'
 import { 获得环境配置 } from '../../../engine/env/env.js'
 import { 仿写评分器 } from '../../../engine/evaluation/reference-scoring.js'
-import 题目_修车铺 from '../../../questions/tasks/T02.js'
+import 题目_等待 from '../../../questions/article/W01.js'
 import { 向量检索实现, 默认向量缓存目录 } from './index.js'
 
 /** 向量运行入口包含该方案的基准配置，并支持执行完整基准。 */
@@ -20,7 +20,7 @@ export class 向量运行入口 extends 基准运行入口 {
 
     super({
       作者: 作者.朱光潜,
-      题目: 题目_修车铺,
+      题目: 题目_等待,
       实现,
       答题API: {
         地址: 环境.LOCAL_GPT_OSS_20B_BASE_URL,
