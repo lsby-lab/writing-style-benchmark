@@ -174,7 +174,6 @@ export class JSON模型调用器 implements 模型调用器 {
       let 提问时间 = new Date().toISOString()
       消息列表.push({ role: 'user', content: 用户内容 })
       新消息.push({ 角色: 'user', 内容: 用户内容 })
-      let 纠错起点 = 消息列表.length
       聊天记录.push({
         角色: 'user',
         内容: 用户内容,
@@ -214,8 +213,7 @@ export class JSON模型调用器 implements 模型调用器 {
           let 提取对象 = 从文本提取结果(结果.文本, z.unknown())
           if (提取对象 === null) throw new Error('回复中未找到有效的 JSON 对象')
           let 校验后 = schema.parse(提取对象)
-          // 后续提问只需要最终答案；未通过校验的草稿与纠错往来仍保留在聊天记录中。
-          消息列表.splice(纠错起点)
+          // 消息只追加、不删改：每次请求都以上次请求的内容开头，才能命中服务商的上下文缓存。
           消息列表.push({ role: 'assistant', content: 原始 })
           同步对话('完成', 结束时间)
           this.输出日志(`[模型] 完成 ${轮次标签} (${耗时秒}s, in=${String(输入token)}, out=${String(输出token)})`)
